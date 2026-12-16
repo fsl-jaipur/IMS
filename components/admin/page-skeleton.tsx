@@ -1,4 +1,4 @@
-/** Shown for the moment before saved demo data is read. */
+/** Shown while the login is checked or the first data is loading. */
 export const PageSkeleton = () => (
   <div aria-busy="true" aria-label="Loading" className="animate-pulse">
     <div className="h-8 w-64 rounded-md bg-surface-100" />

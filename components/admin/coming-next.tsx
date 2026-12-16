@@ -9,10 +9,10 @@ interface ComingNextProps {
   points: string[];
 }
 
-/** Placeholder for screens planned after the admin prototype. */
+/** Placeholder for screens that are planned next. */
 export const ComingNext = ({ title, summary, points }: ComingNextProps) => (
   <>
-    <PageHeader title={title} subtitle="Coming next · not part of this prototype" />
+    <PageHeader title={title} subtitle="Coming next" />
     <Card className="max-w-2xl p-6">
       <span aria-hidden className="flex h-10 w-10 items-center justify-center rounded-md bg-surface-100 text-ink-muted">
         <Clock size={20} strokeWidth={1.8} />

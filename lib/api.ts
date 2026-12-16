@@ -1,0 +1,118 @@
+import { useAuthStore } from './auth-store';
+import { API_URL } from './constants';
+import type {
+  AuthUser,
+  Overview,
+  ProductDetail,
+  ProductSummary,
+  Role,
+  User,
+} from './types';
+
+/** Error with the backend's plain-language message (e.g. "Only 8 pieces are waiting to be assigned."). */
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+    public details?: { field: string; message: string }[],
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/** Turns an error into one line for a toast or form message. */
+export const errorMessage = (err: unknown): string => {
+  if (err instanceof ApiError) {
+    const first = err.details?.[0];
+    return first ? `${err.message} ${first.message}` : err.message;
+  }
+  return 'Could not reach the server. Check that the backend is running.';
+};
+
+type Body = Record<string, unknown> | FormData;
+
+/** SQL Server BIGINT ids arrive as strings; the app compares them as numbers. */
+const normalizeUser = (u: User): User => ({ ...u, userId: Number(u.userId) });
+
+async function request<T>(method: string, path: string, body?: Body): Promise<T> {
+  const token = useAuthStore.getState().token;
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'Could not reach the server. Check that the backend is running.');
+  }
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    // Expired or invalid login: clear it, the app shell sends the user to /login.
+    if (res.status === 401 && token) useAuthStore.getState().logout();
+    throw new ApiError(res.status, data.error ?? `Request failed (${res.status}).`, data.details);
+  }
+  return data as T;
+}
+
+const get = <T>(path: string) => request<T>('GET', path);
+const post = <T>(path: string, body?: Body) => request<T>('POST', path, body);
+const patch = <T>(path: string, body: Body) => request<T>('PATCH', path, body);
+const put = <T>(path: string, body: Body) => request<T>('PUT', path, body);
+const enc = encodeURIComponent;
+
+export const api = {
+  /* auth */
+  login: (email: string, password: string) =>
+    post<{ token: string; user: AuthUser }>('/api/auth/login', { email, password }),
+  me: async () => {
+    const r = await get<{ user: AuthUser }>('/api/auth/me');
+    return { ...r.user, userId: Number(r.user.userId) };
+  },
+
+  /* products */
+  listProducts: (search?: string) =>
+    get<{ total: number; products: ProductSummary[] }>(
+      `/api/products?pageSize=100${search ? `&search=${enc(search)}` : ''}`,
+    ),
+  getProduct: (productCode: string) => get<ProductDetail>(`/api/products/${enc(productCode)}`),
+  createProduct: (productCode: string, image: File) => {
+    const form = new FormData();
+    form.append('productCode', productCode);
+    form.append('image', image);
+    return post<{ product: ProductSummary }>('/api/products', form);
+  },
+  replaceProductImage: (productCode: string, image: File) => {
+    const form = new FormData();
+    form.append('image', image);
+    return put<{ productCode: string; imageUrl: string }>(`/api/products/${enc(productCode)}/image`, form);
+  },
+
+  /* users (Managers screen) */
+  listUsers: async () => {
+    const r = await get<{ users: User[] }>('/api/users');
+    return r.users.map(normalizeUser);
+  },
+  createUser: async (body: { fullName: string; email: string; phone?: string; password: string; role: Role }) =>
+    normalizeUser((await post<{ user: User }>('/api/users', body)).user),
+  updateUser: async (
+    id: number,
+    body: Partial<{ fullName: string; phone: string; password: string; role: Role; isActive: boolean }>,
+  ) => normalizeUser((await patch<{ user: User }>(`/api/users/${id}`, body)).user),
+
+  /* dashboard */
+  overview: (productCode?: string | null) =>
+    get<Overview>(`/api/dashboard/overview${productCode ? `?productCode=${enc(productCode)}` : ''}`),
+};
+
+/** URL of the live-update stream (EventSource cannot send headers, so the token goes in the query). */
+export const liveStreamUrl = (): string | null => {
+  const token = useAuthStore.getState().token;
+  return token ? `${API_URL}/api/dashboard/stream?token=${enc(token)}` : null;
+};

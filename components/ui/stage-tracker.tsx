@@ -1,24 +1,25 @@
 import { STAGES } from '@/lib/constants';
 import { cn } from '@/lib/cn';
-import { stageIndex } from '@/lib/logic';
-import type { BatchStage } from '@/lib/types';
+import { stageLabel } from '@/lib/logic';
 
-/** Six segments, one per production stage. Always shown next to a Badge naming the stage. */
-export const StageTracker = ({ stage, className }: { stage: BatchStage; className?: string }) => {
-  const current = stageIndex(stage);
-  const label =
-    current === -1 ? 'Not started' : `Stage ${current + 1} of ${STAGES.length}: ${stage}`;
+/**
+ * Four segments, one per department (Cutting → Stitching → Hand Job → Finishing).
+ * `stage` is the index of the furthest department reached, -1 when nothing is cut yet.
+ * Always shown next to a Badge naming the stage.
+ */
+export const StageTracker = ({ stage, className }: { stage: number; className?: string }) => {
+  const label = stage < 0 ? 'Not started' : `Stage ${stage + 1} of ${STAGES.length}: ${stageLabel(stage)}`;
 
   return (
     <span role="img" aria-label={label} className={cn('flex w-24 items-center gap-0.5', className)}>
       {STAGES.map((s, i) => (
         <span
-          key={s}
+          key={s.code}
           className={cn(
             'h-1.5 rounded-pill',
-            i < current && 'flex-1 bg-production-500',
-            i === current && 'flex-[2] bg-production-700',
-            i > current && 'flex-1 bg-surface-100',
+            i < stage && 'flex-1 bg-production-500',
+            i === stage && 'flex-[2] bg-production-700',
+            i > stage && 'flex-1 bg-surface-100',
           )}
         />
       ))}

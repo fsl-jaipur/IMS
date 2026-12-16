@@ -1,86 +1,83 @@
 'use client';
 
-import { Pencil } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { IconButton } from '@/components/ui/icon-button';
+import { ProductImage } from '@/components/ui/product-image';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
-import { formatMeters, initials } from '@/lib/format';
-import type { Product } from '@/lib/types';
+import { formatNumber, formatShortDate } from '@/lib/format';
+import type { ProductSummary } from '@/lib/types';
+
+export type ProductStatus = 'Not cut yet' | 'In production' | 'Packed';
+
+export const productStatus = (p: ProductSummary): ProductStatus => {
+  if (p.totalCut === 0) return 'Not cut yet';
+  if (p.packedReady > 0 && p.packedReady + p.totalRejected >= p.totalCut) return 'Packed';
+  return 'In production';
+};
+
+const STATUS_TONE = { 'Not cut yet': 'fabric', 'In production': 'production', Packed: 'ok' } as const;
 
 interface ProductsTableProps {
-  products: Product[];
-  highlightId: string | null;
-  onEdit: (product: Product) => void;
+  products: ProductSummary[];
+  highlightCode: string | null;
+  onView: (product: ProductSummary) => void;
 }
 
-export const ProductsTable = ({ products, highlightId, onEdit }: ProductsTableProps) => (
+export const ProductsTable = ({ products, highlightCode, onView }: ProductsTableProps) => (
   <Table label="Products">
     <THead>
       <tr>
         <TH>Product</TH>
-        <TH>Category</TH>
-        <TH>Sizes in one set</TH>
-        <TH className="text-right">Fabric / piece</TH>
-        <TH>Workflow</TH>
+        <TH>Received</TH>
         <TH>Status</TH>
+        <TH className="text-right">Pieces cut</TH>
+        <TH className="text-right">Packed &amp; ready</TH>
+        <TH className="text-right">Rejected</TH>
         <TH>
           <span className="sr-only">Actions</span>
         </TH>
       </tr>
     </THead>
     <TBody>
-      {products.map((p) => (
-        <TR key={p.id} className={cn(highlightId === p.id && 'animate-highlight')}>
-          <TD>
-            <div className="flex min-w-[220px] items-center gap-3">
-              <span
-                aria-hidden
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-fabric-50 text-caption text-fabric-700"
-              >
-                {initials(p.name)}
-              </span>
-              <div className="min-w-0">
-                <p className="text-label text-ink">{p.name}</p>
-                <p className="text-caption font-normal text-ink-muted">
-                  {p.sku} · {p.fabric}
+      {products.map((p) => {
+        const status = productStatus(p);
+        return (
+          <TR
+            key={p.productCode}
+            onClick={() => onView(p)}
+            className={cn('cursor-pointer hover:bg-surface-50', highlightCode === p.productCode && 'animate-highlight')}
+          >
+            <TD>
+              <div className="flex min-w-[180px] items-center gap-3">
+                <ProductImage src={p.imageUrl} code={p.productCode} size="sm" />
+                <p className="text-label text-ink" data-no-hindi>
+                  {p.productCode}
                 </p>
               </div>
-            </div>
-          </TD>
-          <TD className="whitespace-nowrap">{p.category}</TD>
-          <TD>
-            <ul className="flex flex-wrap gap-1" aria-label={`Sizes: ${p.sizes.join(', ')}`}>
-              {p.sizes.map((s) => (
-                <li
-                  key={s}
-                  className="rounded-sm border border-border bg-surface-50 px-1.5 py-px text-caption text-ink"
-                >
-                  {s}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-1 whitespace-nowrap text-caption font-normal text-ink-muted">
-              {p.sizes.length} pieces per set
-            </p>
-          </TD>
-          <TD className="tabular whitespace-nowrap text-right">{formatMeters(p.metersPerPiece)}</TD>
-          <TD className="whitespace-nowrap">
-            <p>{p.stages.length} stages</p>
-            {p.stages.includes('Hand work') && (
-              <p className="text-caption font-normal text-production-700">incl. hand work</p>
-            )}
-          </TD>
-          <TD>
-            <Badge tone={p.status === 'Active' ? 'ok' : 'muted'}>{p.status}</Badge>
-          </TD>
-          <TD className="text-right">
-            <IconButton label={`Edit ${p.name}`} onClick={() => onEdit(p)}>
-              <Pencil size={16} strokeWidth={1.8} />
-            </IconButton>
-          </TD>
-        </TR>
-      ))}
+            </TD>
+            <TD className="tabular whitespace-nowrap">{formatShortDate(p.receivedAt.slice(0, 10))}</TD>
+            <TD>
+              <Badge tone={STATUS_TONE[status]}>{status}</Badge>
+            </TD>
+            <TD className="tabular text-right">{formatNumber(p.totalCut)}</TD>
+            <TD className="tabular text-right">{formatNumber(p.packedReady)}</TD>
+            <TD className={cn('tabular text-right', p.totalRejected > 0 && 'text-danger')}>{formatNumber(p.totalRejected)}</TD>
+            <TD className="text-right">
+              <IconButton
+                label={`View ${p.productCode}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onView(p);
+                }}
+              >
+                <Eye size={16} strokeWidth={1.8} />
+              </IconButton>
+            </TD>
+          </TR>
+        );
+      })}
     </TBody>
   </Table>
 );

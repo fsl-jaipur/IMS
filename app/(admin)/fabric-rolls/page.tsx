@@ -1,17 +1,18 @@
 import type { Metadata } from 'next';
 import { ComingNext } from '@/components/admin/coming-next';
 
-export const metadata: Metadata = { title: 'Fabric & rolls' };
+export const metadata: Metadata = { title: 'Raw material' };
 
-export default function FabricRollsPage() {
+export default function RawMaterialPage() {
   return (
     <ComingNext
-      title="Fabric & rolls"
-      summary="Receive supplier fabric as lots and register every roll with its meters."
+      title="Raw material"
+      summary="Receive each product's fabric as three bundles: Top, Bottom and Dupatta."
       points={[
-        'Fabric inward: a lot (e.g. LC1001) with supplier, fabric and total meters',
-        'Roll registration: a code per roll (e.g. R-1001-04) and its meters',
-        'Stock by lot, with low-stock warnings under 200 m',
+        'Meters received per bundle, with rejected meters and a reason',
+        'A second delivery adds to the meters already received',
+        'Meters used in cutting and meters left, per bundle',
+        'Already in the backend: POST /api/products/{productCode}/raw-materials',
       ]}
     />
   );
