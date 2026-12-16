@@ -1,22 +1,26 @@
 'use client';
 
+import { LogOut } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/cn';
-import { useDataStore } from '@/lib/store';
-import { toast } from '@/lib/toast-store';
-import { NAV_SECTIONS } from './nav-items';
+import { useAuthStore } from '@/lib/auth-store';
+import { ROLE_LABEL } from '@/lib/constants';
+import { initials } from '@/lib/format';
+import { NAV_SECTIONS, canSee } from './nav-items';
 
 const isActive = (pathname: string, href: string) =>
   href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
 
 export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
   const pathname = usePathname();
-  const reset = useDataStore((s) => s.reset);
+  const router = useRouter();
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
 
-  const handleReset = () => {
-    reset();
-    toast('Demo data reset');
+  const handleLogout = () => {
+    logout(true);
+    router.replace('/login');
   };
 
   return (
@@ -29,48 +33,57 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
       </div>
 
       <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
-        {NAV_SECTIONS.map((section) => (
-          <div key={section.title} className="mb-6">
-            <p className="px-2 pb-2 text-caption uppercase tracking-wider text-sidebar-muted">{section.title}</p>
-            <ul className="flex flex-col gap-0.5">
-              {section.items.map(({ href, label, icon: Icon }) => {
-                const active = isActive(pathname, href);
-                return (
-                  <li key={href}>
-                    <Link
-                      href={href}
-                      onClick={onNavigate}
-                      aria-current={active ? 'page' : undefined}
-                      className={cn(
-                        'flex h-9 items-center gap-2.5 rounded-md px-2 text-label transition-colors',
-                        active ? 'bg-brand text-white' : 'text-sidebar-ink hover:bg-sidebar-active',
-                      )}
-                    >
-                      <Icon aria-hidden size={18} strokeWidth={1.8} />
-                      {label}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
+        {NAV_SECTIONS.map((section) => {
+          const items = section.items.filter((item) => canSee(item, user?.role));
+          if (items.length === 0) return null;
+          return (
+            <div key={section.title} className="mb-6">
+              <p className="px-2 pb-2 text-caption uppercase tracking-wider text-sidebar-muted">{section.title}</p>
+              <ul className="flex flex-col gap-0.5">
+                {items.map(({ href, label, icon: Icon }) => {
+                  const active = isActive(pathname, href);
+                  return (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        onClick={onNavigate}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                          'flex h-9 items-center gap-2.5 rounded-md px-2 text-label transition-colors',
+                          active ? 'bg-brand text-white' : 'text-sidebar-ink hover:bg-sidebar-active',
+                        )}
+                      >
+                        <Icon aria-hidden size={18} strokeWidth={1.8} />
+                        {label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          );
+        })}
       </nav>
 
       <div className="flex items-center gap-3 border-t border-sidebar-active px-5 py-4">
         <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-pill bg-sidebar-active text-caption text-white">
-          AD
+          {user ? initials(user.fullName) : '…'}
         </span>
-        <div className="min-w-0">
-          <p className="truncate text-label text-white">Admin · Owner access</p>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="text-caption text-sidebar-muted underline underline-offset-2 hover:text-white"
-          >
-            Reset demo data
-          </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-label text-white" data-no-hindi>
+            {user?.fullName ?? ' '}
+          </p>
+          <p className="truncate text-caption text-sidebar-muted">{user ? ROLE_LABEL[user.role] : ' '}</p>
         </div>
+        <button
+          type="button"
+          onClick={handleLogout}
+          aria-label="Log out"
+          title="Log out"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-white"
+        >
+          <LogOut aria-hidden size={16} strokeWidth={1.8} />
+        </button>
       </div>
     </div>
   );

@@ -1,40 +1,58 @@
 import { Badge } from '@/components/ui/badge';
 import { Card, CardHeader } from '@/components/ui/card';
 import { ProgressBar } from '@/components/ui/progress-bar';
-import { LOW_STOCK_METERS } from '@/lib/constants';
-import { formatNumber } from '@/lib/format';
-import type { FabricLot } from '@/lib/types';
+import { LOW_FABRIC_METERS } from '@/lib/constants';
+import { formatMeters, formatNumber } from '@/lib/format';
+import type { Overview } from '@/lib/types';
 
-export const FabricStock = ({ lots }: { lots: FabricLot[] }) => (
+const SHOWN = 8;
+
+/** Meters left per fabric bundle (Top / Bottom / Dupatta of each product), least left first. */
+export const FabricStock = ({ fabric, bundles }: Pick<Overview, 'fabric' | 'bundles'>) => (
   <Card>
-    <CardHeader title="Fabric stock" subtitle="Meters left by lot" />
-    <ul className="flex flex-col gap-4 px-4 pb-5 pt-4 sm:px-6">
-      {lots.map((lot) => {
-        const low = lot.metersLeft < LOW_STOCK_METERS;
-        return (
-          <li key={lot.lot}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="flex items-center gap-2 text-label text-ink">
-                  {lot.lot}
-                  {low && <Badge tone="warn">Low stock</Badge>}
+    <CardHeader
+      title="Fabric stock"
+      subtitle={`${formatMeters(fabric.remainingMeters)} left of ${formatMeters(fabric.receivedMeters)}`}
+    />
+    {bundles.length === 0 ? (
+      <p className="px-4 pb-5 pt-3 text-body text-ink-muted sm:px-6">No fabric received yet.</p>
+    ) : (
+      <ul className="flex flex-col gap-4 px-4 pb-5 pt-4 sm:px-6">
+        {bundles.slice(0, SHOWN).map((b) => {
+          const usable = Math.max(0, b.receivedMeters - b.rejectedMeters);
+          const low = b.usedMeters > 0 && b.remainingMeters < LOW_FABRIC_METERS;
+          return (
+            <li key={`${b.productCode}-${b.item}`}>
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-2 text-label text-ink">
+                    <span data-no-hindi>{b.productCode}</span> · {b.item}
+                    {low && <Badge tone="warn">Low</Badge>}
+                  </p>
+                  {b.bundleNumber && (
+                    <p className="truncate text-caption font-normal text-ink-muted" data-no-hindi>
+                      Bundle {b.bundleNumber}
+                    </p>
+                  )}
+                </div>
+                <p className="tabular shrink-0 text-caption text-ink">
+                  {formatNumber(b.remainingMeters)} / {formatNumber(usable)} m
                 </p>
-                <p className="truncate text-caption font-normal text-ink-muted">{lot.fabric}</p>
               </div>
-              <p className="tabular shrink-0 text-caption text-ink">
-                {formatNumber(lot.metersLeft)} / {formatNumber(lot.totalMeters)} m
-              </p>
-            </div>
-            <ProgressBar
-              className="mt-2"
-              tone={low ? 'warning' : 'fabric'}
-              value={lot.metersLeft}
-              max={lot.totalMeters}
-              label={`${lot.lot}: ${formatNumber(lot.metersLeft)} of ${formatNumber(lot.totalMeters)} meters left`}
-            />
-          </li>
-        );
-      })}
-    </ul>
+              <ProgressBar
+                className="mt-2"
+                tone={low ? 'warning' : 'fabric'}
+                value={b.remainingMeters}
+                max={usable}
+                label={`${b.productCode} ${b.item}: ${formatNumber(b.remainingMeters)} of ${formatNumber(usable)} meters left`}
+              />
+            </li>
+          );
+        })}
+        {bundles.length > SHOWN && (
+          <li className="text-caption font-normal text-ink-muted">+ {bundles.length - SHOWN} more bundles</li>
+        )}
+      </ul>
+    )}
   </Card>
 );

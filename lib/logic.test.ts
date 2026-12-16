@@ -1,86 +1,81 @@
 import { describe, expect, it } from 'vitest';
-import { batchProgress, buildAlerts, completeSets, suggestSku, uncoveredStages } from './logic';
-import { createSeed } from './seed';
+import { buildAlerts, furthestStage, homeFor, stageLabel, uncoveredStages } from './logic';
+import type { User } from './types';
 
-describe('completeSets', () => {
-  it('is the smallest count across sizes', () => {
-    expect(completeSets({ S: 30, M: 28, L: 31, XL: 40, XXL: 16 })).toBe(16);
-  });
-
-  it('is 0 when a chosen size has no pieces', () => {
-    expect(completeSets({ S: 10, M: 10 }, ['S', 'M', 'L'])).toBe(0);
-  });
-
-  it('ignores sizes that are not in the set', () => {
-    expect(completeSets({ S: 4, M: 6, '3XL': 0 }, ['S', 'M'])).toBe(4);
-  });
-
-  it('is 0 for an empty set', () => {
-    expect(completeSets({})).toBe(0);
-  });
+const progress = (p: Partial<Parameters<typeof furthestStage>[0]>) => ({
+  cut: 0,
+  inStitching: 0,
+  inHandJob: 0,
+  inFinishing: 0,
+  packedReady: 0,
+  ...p,
 });
 
-describe('batchProgress', () => {
-  const { batches } = createSeed();
-  const byId = (id: string) => batches.find((b) => b.id === id)!;
-
-  it('is 0 for a batch that is not cut yet', () => {
-    expect(batchProgress(byId('B-2412-03'), 4)).toBe(0);
+describe('furthestStage', () => {
+  it('is -1 before anything is cut', () => {
+    expect(furthestStage(progress({}))).toBe(-1);
+    expect(stageLabel(-1)).toBe('Not cut yet');
   });
-
-  it('weights later stages and finished sets more', () => {
-    expect(batchProgress(byId('B-2412-02'), 5)).toBe(25);
-    expect(batchProgress(byId('B-2412-01'), 5)).toBe(65);
-  });
-
-  it('is capped at 100', () => {
-    const b = { ...byId('B-2411-07'), finishedSets: 500 };
-    expect(batchProgress(b, 5)).toBe(100);
+  it('follows the furthest department with pieces', () => {
+    expect(furthestStage(progress({ cut: 10 }))).toBe(0);
+    expect(furthestStage(progress({ cut: 10, inStitching: 4 }))).toBe(1);
+    expect(furthestStage(progress({ cut: 10, inStitching: 4, inHandJob: 1 }))).toBe(2);
+    expect(furthestStage(progress({ cut: 10, packedReady: 3 }))).toBe(3);
+    expect(stageLabel(2)).toBe('Hand Job');
   });
 });
 
 describe('buildAlerts', () => {
-  it('builds blocked, rework, low stock and uncut alerts, most severe first', () => {
-    const alerts = buildAlerts(createSeed());
-    expect(alerts.map((a) => a.id)).toEqual([
-      'blocked-B-2411-07',
-      'rework-B-2412-01',
-      'low-LC0998',
-      'uncut-B-2412-03',
+  const base = { inTransit: [], recentRejections: [], bundles: [] };
+
+  it('is empty when nothing needs attention', () => {
+    expect(buildAlerts(base)).toEqual([]);
+  });
+
+  it('puts rejections first, then pieces in transit, then low fabric', () => {
+    const alerts = buildAlerts({
+      inTransit: [{ productCode: 'K-1', fromStage: 'Cutting', toStage: 'Stitching', item: 'Top', size: 'M', pieces: 2 }],
+      recentRejections: [
+        { productCode: 'K-1', stage: 'Stitching', item: 'Top', size: 'M', pieces: 3, meters: null, reason: 'Wrong stitch', worker: null, by: 'a', at: '2026-12-16T10:00:00Z' },
+      ],
+      bundles: [
+        { productCode: 'K-1', item: 'Top', bundleNumber: null, receivedMeters: 100, rejectedMeters: 0, usedMeters: 90, remainingMeters: 10, receivedAt: '' },
+        { productCode: 'K-1', item: 'Bottom', bundleNumber: null, receivedMeters: 100, rejectedMeters: 0, usedMeters: 0, remainingMeters: 100, receivedAt: '' },
+      ],
+    });
+    expect(alerts.map((a) => a.tone)).toEqual(['bad', 'warn', 'fabric']);
+    expect(alerts[0].title).toBe('3 pieces rejected in Stitching');
+    expect(alerts[1].title).toBe('2 pieces not received by Stitching');
+    expect(alerts[2].detail).toContain('10 m left');
+  });
+
+  it('shows raw material rejections in meters', () => {
+    const [a] = buildAlerts({
+      ...base,
+      recentRejections: [
+        { productCode: 'K-2', stage: 'Raw material', item: 'Dupatta', size: null, pieces: null, meters: 4.5, reason: 'Torn', worker: null, by: 'a', at: '' },
+      ],
+    });
+    expect(a.title).toBe('4.5 m rejected in Raw material');
+    expect(a.detail).toBe('K-2 · Dupatta · Torn');
+  });
+});
+
+describe('roles', () => {
+  it('sends admins to the dashboard and department managers to products', () => {
+    expect(homeFor('ADMIN')).toBe('/');
+    expect(homeFor('ACCOUNT_MANAGER')).toBe('/');
+    expect(homeFor('CUTTING_MANAGER')).toBe('/products');
+  });
+
+  it('lists departments without an active manager', () => {
+    const user = (role: User['role'], isActive = true): User => ({
+      userId: 1, fullName: 'x', email: 'x@y.z', phone: null, role, isActive, createdAt: '',
+    });
+    expect(uncoveredStages([user('ADMIN'), user('CUTTING_MANAGER'), user('STITCHING_MANAGER', false)])).toEqual([
+      'STITCHING',
+      'HAND_JOB',
+      'FINISHING',
     ]);
-    expect(alerts[0].detail).toContain('XXL short by 12 pieces');
-  });
-
-  it('returns nothing when all is well', () => {
-    expect(buildAlerts({ batches: [], products: [], lots: [] })).toEqual([]);
-  });
-});
-
-describe('suggestSku', () => {
-  const existing = createSeed().products.map((p) => p.sku);
-
-  it('uses the category prefix and the next running number', () => {
-    expect(suggestSku('Printed angrakha kurti', 'Kurti', existing)).toBe('KT-PAR-08');
-  });
-
-  it('drops generic words and pads from the first word', () => {
-    expect(suggestSku('Sharara set', 'Kurta set', existing)).toBe('KS-SHR-02');
-  });
-
-  it('starts at 01 in an empty category', () => {
-    expect(suggestSku('Bandhani dupatta', 'Dupatta', existing)).toBe('DP-BDN-01');
-  });
-
-  it('never returns a SKU that exists', () => {
-    expect(suggestSku('Mirror work', 'Kurti', ['KT-MWX-01'])).not.toBe('KT-MWX-01');
-  });
-});
-
-describe('uncoveredStages', () => {
-  it('ignores the Production manager', () => {
-    const { managers } = createSeed();
-    const withoutRamesh = managers.filter((m) => m.name !== 'Ramesh Kumawat');
-    expect(uncoveredStages(managers)).toEqual([]);
-    expect(uncoveredStages(withoutRamesh)).toEqual(['Cutting']);
   });
 });

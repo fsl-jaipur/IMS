@@ -1,14 +1,15 @@
 'use client';
 
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, RotateCcw, UserX } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
+import { ROLE_LABEL, ROLE_STAGE, STAGE_NAME } from '@/lib/constants';
 import { formatPhone, initials } from '@/lib/format';
-import type { Manager, Tone } from '@/lib/types';
+import type { Tone, User } from '@/lib/types';
 
 const AVATAR = [
   'bg-fabric-50 text-fabric-700',
@@ -17,25 +18,27 @@ const AVATAR = [
   'bg-success-50 text-success',
 ];
 
-const areaTone = (area: string): Tone => {
-  if (area === 'Fabric inward') return 'fabric';
-  if (area === 'Finished goods') return 'ok';
-  return 'production';
+/** What the login looks after, shown as a badge. */
+const area = (u: User): { label: string; tone: Tone } => {
+  if (u.role === 'ADMIN') return { label: 'Everything', tone: 'ok' };
+  if (u.role === 'ACCOUNT_MANAGER') return { label: 'Products & fabric', tone: 'fabric' };
+  const stage = ROLE_STAGE[u.role];
+  return { label: stage ? STAGE_NAME[stage] : '—', tone: 'production' };
 };
 
-export const removeButtonId = (id: string) => `remove-${id}`;
+export const removeButtonId = (id: number) => `remove-${id}`;
 
 const COLUMNS = 6;
 
 interface ConfirmRowProps {
-  manager: Manager;
+  manager: User;
   onCancel: () => void;
   onConfirm: () => void;
 }
 
 const ConfirmRow = ({ manager, onCancel, onConfirm }: ConfirmRowProps) => {
   const cancelRef = useRef<HTMLButtonElement>(null);
-  const textId = `confirm-${manager.id}`;
+  const textId = `confirm-${manager.userId}`;
 
   useEffect(() => {
     cancelRef.current?.focus();
@@ -54,8 +57,8 @@ const ConfirmRow = ({ manager, onCancel, onConfirm }: ConfirmRowProps) => {
       <td colSpan={COLUMNS} className="px-4 py-3 sm:px-6">
         <div role="group" aria-labelledby={textId} className="flex flex-wrap items-center justify-between gap-3">
           <p id={textId} className="text-body text-ink">
-            <strong className="font-semibold">Remove {manager.name}?</strong> They lose access right away. Stage
-            history they entered stays.
+            <strong className="font-semibold">Remove {manager.fullName}?</strong> They can’t log in any more. Entries they
+            made stay in the history.
           </p>
           <div className="flex gap-2">
             <Button ref={cancelRef} size="sm" onClick={onCancel}>
@@ -72,23 +75,29 @@ const ConfirmRow = ({ manager, onCancel, onConfirm }: ConfirmRowProps) => {
 };
 
 interface ManagersTableProps {
-  managers: Manager[];
-  highlightId: string | null;
-  confirmingId: string | null;
-  onEdit: (m: Manager) => void;
-  onAskRemove: (m: Manager) => void;
+  managers: User[];
+  currentUserId: number | undefined;
+  highlightId: number | null;
+  confirmingId: number | null;
+  busyId: number | null;
+  onEdit: (m: User) => void;
+  onAskRemove: (m: User) => void;
   onCancelRemove: () => void;
-  onConfirmRemove: (m: Manager) => void;
+  onConfirmRemove: (m: User) => void;
+  onReactivate: (m: User) => void;
 }
 
 export const ManagersTable = ({
   managers,
+  currentUserId,
   highlightId,
   confirmingId,
+  busyId,
   onEdit,
   onAskRemove,
   onCancelRemove,
   onConfirmRemove,
+  onReactivate,
 }: ManagersTableProps) => (
   <Table label="Managers">
     <THead>
@@ -104,16 +113,19 @@ export const ManagersTable = ({
       </tr>
     </THead>
     <TBody>
-      {managers.map((m, i) =>
-        confirmingId === m.id ? (
-          <ConfirmRow
-            key={m.id}
-            manager={m}
-            onCancel={onCancelRemove}
-            onConfirm={() => onConfirmRemove(m)}
-          />
-        ) : (
-          <TR key={m.id} className={cn(highlightId === m.id && 'animate-highlight')}>
+      {managers.map((m, i) => {
+        if (confirmingId === m.userId) {
+          return (
+            <ConfirmRow key={m.userId} manager={m} onCancel={onCancelRemove} onConfirm={() => onConfirmRemove(m)} />
+          );
+        }
+        const a = area(m);
+        const isSelf = m.userId === currentUserId;
+        return (
+          <TR
+            key={m.userId}
+            className={cn(highlightId === m.userId && 'animate-highlight', !m.isActive && 'opacity-60')}
+          >
             <TD>
               <div className="flex min-w-[200px] items-center gap-3">
                 <span
@@ -123,48 +135,61 @@ export const ManagersTable = ({
                     AVATAR[i % AVATAR.length],
                   )}
                 >
-                  {initials(m.name)}
+                  {initials(m.fullName)}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-label text-ink">{m.name}</p>
-                  {m.email && <p className="truncate text-caption font-normal text-ink-muted">{m.email}</p>}
+                  <p className="text-label text-ink" data-no-hindi>
+                    {m.fullName}
+                    {isSelf && <span className="font-normal text-ink-muted"> (you)</span>}
+                  </p>
+                  <p className="truncate text-caption font-normal text-ink-muted" data-no-hindi>
+                    {m.email}
+                  </p>
                 </div>
               </div>
             </TD>
-            <TD className="whitespace-nowrap">{m.role}</TD>
+            <TD className="whitespace-nowrap">{ROLE_LABEL[m.role]}</TD>
             <TD>
-              <ul className="flex min-w-[160px] flex-wrap gap-1">
-                {m.areas.map((a) => (
-                  <li key={a}>
-                    <Badge tone={areaTone(a)} dot={false}>
-                      {a}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
+              <Badge tone={a.tone} dot={false}>
+                {a.label}
+              </Badge>
             </TD>
-            <TD className="tabular whitespace-nowrap">{formatPhone(m.phone)}</TD>
+            <TD className="tabular whitespace-nowrap">{m.phone ? formatPhone(m.phone) : <span className="text-ink-muted">—</span>}</TD>
             <TD>
-              <Badge tone={m.status === 'Active' ? 'ok' : 'warn'}>{m.status}</Badge>
+              <Badge tone={m.isActive ? 'ok' : 'muted'}>{m.isActive ? 'Active' : 'Removed'}</Badge>
             </TD>
             <TD>
               <div className="flex justify-end gap-1 whitespace-nowrap">
-                <IconButton label={`Edit ${m.name}`} onClick={() => onEdit(m)}>
+                <IconButton label={`Edit ${m.fullName}`} onClick={() => onEdit(m)} disabled={busyId === m.userId}>
                   <Pencil size={16} strokeWidth={1.8} />
                 </IconButton>
-                <IconButton
-                  id={removeButtonId(m.id)}
-                  label={`Remove ${m.name}`}
-                  variant="danger"
-                  onClick={() => onAskRemove(m)}
-                >
-                  <Trash2 size={16} strokeWidth={1.8} />
-                </IconButton>
+                {m.isActive ? (
+                  !isSelf && (
+                    <IconButton
+                      id={removeButtonId(m.userId)}
+                      label={`Remove ${m.fullName}`}
+                      variant="danger"
+                      disabled={busyId === m.userId}
+                      onClick={() => onAskRemove(m)}
+                    >
+                      <UserX size={16} strokeWidth={1.8} />
+                    </IconButton>
+                  )
+                ) : (
+                  <IconButton
+                    id={removeButtonId(m.userId)}
+                    label={`Give ${m.fullName} access again`}
+                    disabled={busyId === m.userId}
+                    onClick={() => onReactivate(m)}
+                  >
+                    <RotateCcw size={16} strokeWidth={1.8} />
+                  </IconButton>
+                )}
               </div>
             </TD>
           </TR>
-        ),
-      )}
+        );
+      })}
     </TBody>
   </Table>
 );

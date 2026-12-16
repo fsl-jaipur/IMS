@@ -7,11 +7,11 @@ export default function ReportsPage() {
   return (
     <ComingNext
       title="Reports"
-      summary="Look back at fabric use, output and quality across batches."
+      summary="Rejections and production history, filtered by product, department and date."
       points={[
-        'Fabric used per piece against plan, by lot',
-        'Rejection and rework rates by stage and supervisor',
-        'Finished sets by product and week',
+        'Every rejection with its reason, worker and who recorded it',
+        'Full history of one product: who did what, when, and how many',
+        'Already in the backend: GET /api/dashboard/rejections and /api/production/{productCode}/history',
       ]}
     />
   );
