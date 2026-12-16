@@ -1,0 +1,140 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens. Tailwind colours in tailwind.config.ts read these. */
+:root {
+  --surface-0: #ffffff;
+  --surface-50: #f6f6f3;
+  --surface-100: #eeede8;
+  --border: #e0ded7;
+  --border-strong: #8f8d86;
+
+  --ink: #1f1e1c;
+  --ink-muted: #5f5e5a;
+
+  --fabric-50: #e1f5ee;
+  --fabric-500: #1d9e75;
+  --fabric-700: #0f6e56;
+
+  --production-50: #eeedfe;
+  --production-500: #7f77dd;
+  --production-700: #3c3489;
+
+  --brand: #0f6e56;
+  --brand-hover: #0b5744;
+
+  --sidebar: #14302a;
+  --sidebar-ink: #d6efe6;
+  --sidebar-muted: #9cc3b6;
+  --sidebar-active: #1f4a40;
+
+  --success: #1b6e3a;
+  --success-50: #e4f3e8;
+  --warning: #8a5300;
+  --warning-50: #fdf0d9;
+  --danger: #b3261e;
+  --danger-50: #fce8e6;
+  --danger-hover: #8f1e18;
+
+  --scrim: rgba(20, 20, 20, 0.4);
+  --toast: #1f1e1c;
+
+  --shadow-card: 0 1px 2px rgba(20, 20, 20, 0.06);
+  --shadow-overlay: 0 16px 40px rgba(20, 20, 20, 0.18);
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-surface-50 font-sans text-body text-ink antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  .on-dark :focus-visible {
+    outline-color: var(--sidebar-ink);
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Bars use the native <progress> element so widths never need inline styles. */
+@layer components {
+  .bar {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 6px;
+    border: 0;
+    border-radius: 999px;
+    overflow: hidden;
+    background-color: var(--surface-100);
+    color: var(--bar-color, var(--fabric-500));
+  }
+  .bar::-webkit-progress-bar {
+    background-color: var(--surface-100);
+    border-radius: 999px;
+  }
+  .bar::-webkit-progress-value {
+    background-color: var(--bar-color, var(--fabric-500));
+    border-radius: 999px;
+  }
+  .bar::-moz-progress-bar {
+    background-color: var(--bar-color, var(--fabric-500));
+    border-radius: 999px;
+  }
+  .bar-sm {
+    height: 4px;
+  }
+  .bar-on-tint,
+  .bar-on-tint::-webkit-progress-bar {
+    background-color: rgba(255, 255, 255, 0.7);
+  }
+  .bar-fabric {
+    --bar-color: var(--fabric-500);
+  }
+  .bar-production {
+    --bar-color: var(--production-500);
+  }
+  .bar-success {
+    --bar-color: var(--success);
+  }
+  .bar-warning {
+    --bar-color: var(--warning);
+  }
+  .bar-danger {
+    --bar-color: var(--danger);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Bar drawn on the solid "NOW" stage tile. */
+@layer components {
+  .bar-on-dark,
+  .bar-on-dark::-webkit-progress-bar {
+    background-color: rgba(255, 255, 255, 0.25);
+  }
+  .bar-on-dark {
+    --bar-color: #ffffff;
+  }
+}
