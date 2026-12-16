@@ -1,26 +1,51 @@
 'use client';
 
 import { Menu } from 'lucide-react';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { IconButton } from '@/components/ui/icon-button';
 import { Toaster } from '@/components/ui/toaster';
-import { hydrateDataStore, useDataStore } from '@/lib/store';
+import { api } from '@/lib/api';
+import { hydrateAuth, useAuthStore } from '@/lib/auth-store';
 import { PageSkeleton } from './page-skeleton';
 import { Sidebar } from './sidebar';
 
 /**
- * Fixed sidebar from lg up; an off-canvas menu below. Pages render only after
- * the demo data has been read from localStorage, so nothing flashes or mismatches.
+ * Fixed sidebar from lg up; an off-canvas menu below.
+ * Pages render only for a logged-in user; anyone else is sent to /login.
  */
 export const AppShell = ({ children }: { children: ReactNode }) => {
-  const hydrated = useDataStore((s) => s.hydrated);
+  const hydrated = useAuthStore((s) => s.hydrated);
+  const token = useAuthStore((s) => s.token);
+  const signedOut = useAuthStore((s) => s.signedOut);
+  const setUser = useAuthStore((s) => s.setUser);
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
 
   useEffect(() => {
-    void hydrateDataStore();
+    void hydrateAuth();
   }, []);
+
+  // Not logged in or the session expired: go to the login page, then come back here.
+  // After Log out on purpose, the next login starts at that person's home screen instead.
+  useEffect(() => {
+    if (hydrated && !token) {
+      const next = !signedOut && pathname && pathname !== '/' ? `?next=${encodeURIComponent(pathname)}` : '';
+      router.replace(`/login${next}`);
+    }
+  }, [hydrated, token, signedOut, pathname, router]);
+
+  // Refresh the user's name and role from the server once per session (an admin may have changed them).
+  useEffect(() => {
+    if (!hydrated || !token) return;
+    api
+      .me()
+      .then(setUser)
+      .catch(() => {
+        /* a 401 already logs out; a network error keeps the saved user */
+      });
+  }, [hydrated, token, setUser]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
@@ -30,6 +55,8 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
+
+  const ready = hydrated && Boolean(token);
 
   return (
     <div className="min-h-screen">
@@ -62,7 +89,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
         </div>
 
         <main id="main" className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
-          {hydrated ? children : <PageSkeleton />}
+          {ready ? children : <PageSkeleton />}
         </main>
       </div>
 

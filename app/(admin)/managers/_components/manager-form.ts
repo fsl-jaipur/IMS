@@ -1,71 +1,65 @@
 import { z } from 'zod';
-import { ALL_STAGES_AREA, STAGES, STORE_AREAS } from '@/lib/constants';
-import type { Manager, ManagerRole } from '@/lib/types';
+import { ROLES } from '@/lib/constants';
+import type { Role, User } from '@/lib/types';
 
 export interface ManagerFormValues {
-  name: string;
-  phone: string;
+  fullName: string;
   email: string;
-  role: ManagerRole;
-  areas: string[];
-  sendLink: boolean;
+  phone: string;
+  role: Role;
+  password: string;
 }
 
 export type ManagerFormErrors = Partial<Record<keyof ManagerFormValues, string>>;
 
-/** The "Looks after" options for each role. */
-export const areaOptions = (role: ManagerRole): string[] => {
-  if (role === 'Production manager') return [ALL_STAGES_AREA];
-  if (role === 'Store manager') return STORE_AREAS;
-  return STAGES;
-};
-
-/** Keeps only the areas valid for the new role. A Production manager always has "All stages". */
-export const areasForRole = (role: ManagerRole, current: string[]): string[] => {
-  if (role === 'Production manager') return [ALL_STAGES_AREA];
-  const options = areaOptions(role);
-  return options.filter((o) => current.includes(o));
-};
-
 export const emptyManagerForm = (): ManagerFormValues => ({
-  name: '',
-  phone: '',
+  fullName: '',
   email: '',
-  role: 'Stage supervisor',
-  areas: [],
-  sendLink: true,
+  phone: '',
+  role: 'CUTTING_MANAGER',
+  password: '',
 });
 
-export const managerToForm = (m: Manager): ManagerFormValues => ({
-  name: m.name,
-  phone: m.phone,
-  email: m.email ?? '',
-  role: m.role,
-  areas: [...m.areas],
-  sendLink: false,
+export const managerToForm = (u: User): ManagerFormValues => ({
+  fullName: u.fullName,
+  email: u.email,
+  phone: u.phone ?? '',
+  role: u.role,
+  password: '',
 });
 
-const managerSchema = (takenPhones: Set<string>) =>
+/** Same rules as the backend. A password is required for a new login and optional when editing. */
+const managerSchema = (takenEmails: Set<string>, isNew: boolean) =>
   z.object({
-    name: z.string().trim().min(1, 'Enter the full name').max(60, 'Keep the name under 60 characters'),
-    phone: z
+    fullName: z.string().trim().min(2, 'Enter the full name').max(150, 'Keep the name under 150 characters'),
+    email: z
       .string()
-      .regex(/^\d{10}$/, 'Enter a 10-digit mobile number')
-      .regex(/^[6-9]/, 'Indian mobile numbers start with 6, 7, 8 or 9')
-      .refine((p) => !takenPhones.has(p), 'Another manager already uses this number'),
-    email: z.union([z.literal(''), z.string().trim().email('Enter a valid email, or leave it blank')]),
-    role: z.enum(['Production manager', 'Stage supervisor', 'Store manager']),
-    areas: z.array(z.string()).min(1, 'Choose at least one area'),
-    sendLink: z.boolean(),
+      .trim()
+      .toLowerCase()
+      .email('Enter a valid email; it is used to log in')
+      .max(200)
+      .refine((e) => !takenEmails.has(e), 'Another login already uses this email'),
+    phone: z.union([
+      z.literal(''),
+      z
+        .string()
+        .regex(/^\d{10}$/, 'Enter a 10-digit mobile number, or leave it blank')
+        .regex(/^[6-9]/, 'Indian mobile numbers start with 6, 7, 8 or 9'),
+    ]),
+    role: z.enum(ROLES as [Role, ...Role[]]),
+    password: isNew
+      ? z.string().min(8, 'Use at least 8 characters')
+      : z.union([z.literal(''), z.string().min(8, 'Use at least 8 characters, or leave it blank')]),
   });
 
 export type ParsedManager = z.infer<ReturnType<typeof managerSchema>>;
 
 export const validateManager = (
   values: ManagerFormValues,
-  takenPhones: Set<string>,
+  takenEmails: Set<string>,
+  isNew: boolean,
 ): { data: ParsedManager; errors: null } | { data: null; errors: ManagerFormErrors } => {
-  const result = managerSchema(takenPhones).safeParse(values);
+  const result = managerSchema(takenEmails, isNew).safeParse(values);
   if (result.success) return { data: result.data, errors: null };
   const errors: ManagerFormErrors = {};
   for (const issue of result.error.issues) {
@@ -75,4 +69,4 @@ export const validateManager = (
   return { data: null, errors };
 };
 
-export const MANAGER_FIELD_ORDER: (keyof ManagerFormValues)[] = ['name', 'phone', 'email', 'role', 'areas'];
+export const MANAGER_FIELD_ORDER: (keyof ManagerFormValues)[] = ['fullName', 'email', 'phone', 'role', 'password'];

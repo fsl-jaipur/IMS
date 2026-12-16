@@ -1,44 +1,54 @@
 'use client';
 
-import { useMemo } from 'react';
-import { buildAlerts, piecesInWork, stageTotals } from '@/lib/logic';
-import { useDataStore } from '@/lib/store';
-import type { Batch } from '@/lib/types';
+import { useCallback, useMemo, useState } from 'react';
+import { useApiData } from '@/hooks/use-api-data';
+import { useLiveUpdates } from '@/hooks/use-live-updates';
+import { api } from '@/lib/api';
+import { buildAlerts } from '@/lib/logic';
+import type { Overview } from '@/lib/types';
 
-/** All dashboard figures, derived from the store in one place. */
+/**
+ * All dashboard figures in one place.
+ * `all` covers every product (for the table and picker); `focus` is the selected product,
+ * or everything when no product is selected. Both reload when any department saves an entry.
+ */
 export const useDashboardData = () => {
-  const batches = useDataStore((s) => s.batches);
-  const products = useDataStore((s) => s.products);
-  const lots = useDataStore((s) => s.lots);
-  const selectedBatchId = useDataStore((s) => s.selectedBatchId);
+  const [selectedCode, setSelectedCode] = useState<string | null>(null);
 
-  return useMemo(() => {
-    const productById = new Map(products.map((p) => [p.id, p]));
-    const selected = batches.find((b) => b.id === selectedBatchId) ?? null;
-    const sum = (fn: (b: Batch) => number) => batches.reduce((acc, b) => acc + fn(b), 0);
+  const all = useApiData(() => api.overview(), []);
+  const one = useApiData<Overview | null>(
+    () => (selectedCode ? api.overview(selectedCode) : Promise.resolve(null)),
+    [selectedCode],
+  );
 
+  const reloadAll = useCallback(() => {
+    void all.reload();
+    if (selectedCode) void one.reload();
+  }, [all, one, selectedCode]);
+  const live = useLiveUpdates(reloadAll);
+
+  const focus: Overview | null = selectedCode ? one.data : all.data;
+
+  const derived = useMemo(() => {
+    if (!focus) return null;
     return {
-      batches,
-      products,
-      lots,
-      productById,
-      selected,
-      alerts: buildAlerts({ batches, products, lots }),
-      stageTotals: stageTotals(batches),
-      totals: {
-        metersLeft: lots.reduce((acc, l) => acc + l.metersLeft, 0),
-        activeBatches: batches.length,
-        lots: lots.length,
-        rolls: lots.reduce((acc, l) => acc + l.rolls, 0),
-        openOrders: new Set(batches.map((b) => b.orderId)).size,
-        lotsInWork: new Set(batches.map((b) => b.lot)).size,
-        piecesInWork: sum(piecesInWork),
-        finishedSets: sum((b) => b.finishedSets),
-        rework: sum((b) => b.rework),
-        rejected: sum((b) => b.rejected),
-      },
+      alerts: buildAlerts(focus),
+      inTransitPieces: focus.inTransit.reduce((sum, t) => sum + t.pieces, 0),
+      selected: selectedCode ? (all.data?.products.find((p) => p.productCode === selectedCode) ?? null) : null,
     };
-  }, [batches, products, lots, selectedBatchId]);
+  }, [focus, selectedCode, all.data]);
+
+  return {
+    all: all.data,
+    focus,
+    derived,
+    selectedCode,
+    select: (code: string | null) => setSelectedCode(code),
+    loading: all.loading || (selectedCode !== null && one.loading && !one.data),
+    error: all.error ?? one.error,
+    reload: reloadAll,
+    live,
+  };
 };
 
 export type DashboardData = ReturnType<typeof useDashboardData>;
