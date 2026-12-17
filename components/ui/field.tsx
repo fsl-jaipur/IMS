@@ -6,6 +6,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/i18n';
 
 interface FieldProps {
   id: string;
@@ -21,12 +22,14 @@ interface FieldProps {
 export const describedBy = (id: string, help?: unknown, error?: string): string | undefined =>
   [help ? `${id}-help` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined;
 
-export const Field = ({ id, label, required, optional, help, error, children }: FieldProps) => (
+export const Field = ({ id, label, required, optional, help, error, children }: FieldProps) => {
+  const t = useT();
+  return (
   <div className="flex flex-col gap-1.5">
     <label htmlFor={id} className="text-label text-ink">
       {label}
       {required && <span className="text-danger"> *</span>}
-      {optional && <span className="font-normal text-ink-muted"> (optional)</span>}
+      {optional && <span className="font-normal text-ink-muted"> ({t('optional')})</span>}
     </label>
     {children}
     {help && (
@@ -40,7 +43,8 @@ export const Field = ({ id, label, required, optional, help, error, children }: 
       </p>
     )}
   </div>
-);
+  );
+};
 
 interface GroupProps {
   legend: string;

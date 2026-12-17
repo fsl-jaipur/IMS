@@ -1,7 +1,6 @@
-import type { Metadata } from 'next';
 import { ComingNext } from '@/components/admin/coming-next';
 
-export const metadata: Metadata = { title: 'Reports' };
+// The tab title is set by PageHeader, in the chosen language.
 
 export default function ReportsPage() {
   return (
@@ -11,8 +10,8 @@ export default function ReportsPage() {
       points={[
         'Every rejection with its reason, worker and who recorded it',
         'Full history of one product: who did what, when, and how many',
-        'Already in the backend: GET /api/dashboard/rejections and /api/production/{productCode}/history',
       ]}
+      endpoints={['GET /api/dashboard/rejections', 'GET /api/production/{productCode}/history']}
     />
   );
 }

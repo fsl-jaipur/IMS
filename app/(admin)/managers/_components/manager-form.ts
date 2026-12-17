@@ -37,7 +37,7 @@ const managerSchema = (takenEmails: Set<string>, isNew: boolean) =>
       .trim()
       .toLowerCase()
       .email('Enter a valid email; it is used to log in')
-      .max(200)
+      .max(200, 'Keep the email under 200 characters')
       .refine((e) => !takenEmails.has(e), 'Another login already uses this email'),
     phone: z.union([
       z.literal(''),

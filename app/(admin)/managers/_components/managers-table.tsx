@@ -9,6 +9,7 @@ import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
 import { ROLE_LABEL, ROLE_STAGE, STAGE_NAME } from '@/lib/constants';
 import { formatPhone, initials } from '@/lib/format';
+import { useT, type T } from '@/lib/i18n';
 import type { Tone, User } from '@/lib/types';
 
 const AVATAR = [
@@ -19,11 +20,11 @@ const AVATAR = [
 ];
 
 /** What the login looks after, shown as a badge. */
-const area = (u: User): { label: string; tone: Tone } => {
-  if (u.role === 'ADMIN') return { label: 'Everything', tone: 'ok' };
-  if (u.role === 'ACCOUNT_MANAGER') return { label: 'Products & fabric', tone: 'fabric' };
+const area = (u: User, t: T): { label: string; tone: Tone } => {
+  if (u.role === 'ADMIN') return { label: t('Everything'), tone: 'ok' };
+  if (u.role === 'ACCOUNT_MANAGER') return { label: t('Products & fabric'), tone: 'fabric' };
   const stage = ROLE_STAGE[u.role];
-  return { label: stage ? STAGE_NAME[stage] : '—', tone: 'production' };
+  return { label: stage ? t(STAGE_NAME[stage]) : '—', tone: 'production' };
 };
 
 export const removeButtonId = (id: number) => `remove-${id}`;
@@ -39,6 +40,7 @@ interface ConfirmRowProps {
 const ConfirmRow = ({ manager, onCancel, onConfirm }: ConfirmRowProps) => {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const textId = `confirm-${manager.userId}`;
+  const t = useT();
 
   useEffect(() => {
     cancelRef.current?.focus();
@@ -57,15 +59,15 @@ const ConfirmRow = ({ manager, onCancel, onConfirm }: ConfirmRowProps) => {
       <td colSpan={COLUMNS} className="px-4 py-3 sm:px-6">
         <div role="group" aria-labelledby={textId} className="flex flex-wrap items-center justify-between gap-3">
           <p id={textId} className="text-body text-ink">
-            <strong className="font-semibold">Remove {manager.fullName}?</strong> They can’t log in any more. Entries they
-            made stay in the history.
+            <strong className="font-semibold">{t('Remove {name}?', { name: manager.fullName })}</strong>{' '}
+            {t('They can’t log in any more. Entries they made stay in the history.')}
           </p>
           <div className="flex gap-2">
             <Button ref={cancelRef} size="sm" onClick={onCancel}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button size="sm" variant="danger" onClick={onConfirm}>
-              Remove
+              {t('Remove')}
             </Button>
           </div>
         </div>
@@ -98,17 +100,19 @@ export const ManagersTable = ({
   onCancelRemove,
   onConfirmRemove,
   onReactivate,
-}: ManagersTableProps) => (
-  <Table label="Managers">
+}: ManagersTableProps) => {
+  const t = useT();
+  return (
+  <Table label={t('Managers')}>
     <THead>
       <tr>
-        <TH>Manager</TH>
-        <TH>Role</TH>
-        <TH>Looks after</TH>
-        <TH>Phone</TH>
-        <TH>Status</TH>
+        <TH>{t('Manager')}</TH>
+        <TH>{t('Role')}</TH>
+        <TH>{t('Looks after')}</TH>
+        <TH>{t('Phone')}</TH>
+        <TH>{t('Status')}</TH>
         <TH>
-          <span className="sr-only">Actions</span>
+          <span className="sr-only">{t('Actions')}</span>
         </TH>
       </tr>
     </THead>
@@ -119,7 +123,7 @@ export const ManagersTable = ({
             <ConfirmRow key={m.userId} manager={m} onCancel={onCancelRemove} onConfirm={() => onConfirmRemove(m)} />
           );
         }
-        const a = area(m);
+        const a = area(m, t);
         const isSelf = m.userId === currentUserId;
         return (
           <TR
@@ -138,17 +142,17 @@ export const ManagersTable = ({
                   {initials(m.fullName)}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-label text-ink" data-no-hindi>
+                  <p className="text-label text-ink">
                     {m.fullName}
-                    {isSelf && <span className="font-normal text-ink-muted"> (you)</span>}
+                    {isSelf && <span className="font-normal text-ink-muted"> ({t('you')})</span>}
                   </p>
-                  <p className="truncate text-caption font-normal text-ink-muted" data-no-hindi>
+                  <p className="truncate text-caption font-normal text-ink-muted">
                     {m.email}
                   </p>
                 </div>
               </div>
             </TD>
-            <TD className="whitespace-nowrap">{ROLE_LABEL[m.role]}</TD>
+            <TD className="whitespace-nowrap">{t(ROLE_LABEL[m.role])}</TD>
             <TD>
               <Badge tone={a.tone} dot={false}>
                 {a.label}
@@ -156,18 +160,18 @@ export const ManagersTable = ({
             </TD>
             <TD className="tabular whitespace-nowrap">{m.phone ? formatPhone(m.phone) : <span className="text-ink-muted">—</span>}</TD>
             <TD>
-              <Badge tone={m.isActive ? 'ok' : 'muted'}>{m.isActive ? 'Active' : 'Removed'}</Badge>
+              <Badge tone={m.isActive ? 'ok' : 'muted'}>{m.isActive ? t('Active') : t('Removed')}</Badge>
             </TD>
             <TD>
               <div className="flex justify-end gap-1 whitespace-nowrap">
-                <IconButton label={`Edit ${m.fullName}`} onClick={() => onEdit(m)} disabled={busyId === m.userId}>
+                <IconButton label={t('Edit {name}', { name: m.fullName })} onClick={() => onEdit(m)} disabled={busyId === m.userId}>
                   <Pencil size={16} strokeWidth={1.8} />
                 </IconButton>
                 {m.isActive ? (
                   !isSelf && (
                     <IconButton
                       id={removeButtonId(m.userId)}
-                      label={`Remove ${m.fullName}`}
+                      label={t('Remove {name}', { name: m.fullName })}
                       variant="danger"
                       disabled={busyId === m.userId}
                       onClick={() => onAskRemove(m)}
@@ -178,7 +182,7 @@ export const ManagersTable = ({
                 ) : (
                   <IconButton
                     id={removeButtonId(m.userId)}
-                    label={`Give ${m.fullName} access again`}
+                    label={t('Give {name} access again', { name: m.fullName })}
                     disabled={busyId === m.userId}
                     onClick={() => onReactivate(m)}
                   >
@@ -192,4 +196,5 @@ export const ManagersTable = ({
       })}
     </TBody>
   </Table>
-);
+  );
+};

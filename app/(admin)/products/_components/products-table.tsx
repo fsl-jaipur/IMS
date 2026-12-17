@@ -7,6 +7,7 @@ import { ProductImage } from '@/components/ui/product-image';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatShortDate } from '@/lib/format';
+import { useT } from '@/lib/i18n';
 import type { ProductSummary } from '@/lib/types';
 
 export type ProductStatus = 'Not cut yet' | 'In production' | 'Packed';
@@ -25,18 +26,20 @@ interface ProductsTableProps {
   onView: (product: ProductSummary) => void;
 }
 
-export const ProductsTable = ({ products, highlightCode, onView }: ProductsTableProps) => (
-  <Table label="Products">
+export const ProductsTable = ({ products, highlightCode, onView }: ProductsTableProps) => {
+  const t = useT();
+  return (
+  <Table label={t('Products')}>
     <THead>
       <tr>
-        <TH>Product</TH>
-        <TH>Received</TH>
-        <TH>Status</TH>
-        <TH className="text-right">Pieces cut</TH>
-        <TH className="text-right">Packed &amp; ready</TH>
-        <TH className="text-right">Rejected</TH>
+        <TH>{t('Product')}</TH>
+        <TH>{t('Received')}</TH>
+        <TH>{t('Status')}</TH>
+        <TH className="text-right">{t('Pieces cut')}</TH>
+        <TH className="text-right">{t('Packed & ready')}</TH>
+        <TH className="text-right">{t('Rejected')}</TH>
         <TH>
-          <span className="sr-only">Actions</span>
+          <span className="sr-only">{t('Actions')}</span>
         </TH>
       </tr>
     </THead>
@@ -52,21 +55,21 @@ export const ProductsTable = ({ products, highlightCode, onView }: ProductsTable
             <TD>
               <div className="flex min-w-[180px] items-center gap-3">
                 <ProductImage src={p.imageUrl} code={p.productCode} size="sm" />
-                <p className="text-label text-ink" data-no-hindi>
+                <p className="text-label text-ink">
                   {p.productCode}
                 </p>
               </div>
             </TD>
             <TD className="tabular whitespace-nowrap">{formatShortDate(p.receivedAt.slice(0, 10))}</TD>
             <TD>
-              <Badge tone={STATUS_TONE[status]}>{status}</Badge>
+              <Badge tone={STATUS_TONE[status]}>{t(status)}</Badge>
             </TD>
             <TD className="tabular text-right">{formatNumber(p.totalCut)}</TD>
             <TD className="tabular text-right">{formatNumber(p.packedReady)}</TD>
             <TD className={cn('tabular text-right', p.totalRejected > 0 && 'text-danger')}>{formatNumber(p.totalRejected)}</TD>
             <TD className="text-right">
               <IconButton
-                label={`View ${p.productCode}`}
+                label={t('View {code}', { code: p.productCode })}
                 onClick={(e) => {
                   e.stopPropagation();
                   onView(p);
@@ -80,4 +83,5 @@ export const ProductsTable = ({ products, highlightCode, onView }: ProductsTable
       })}
     </TBody>
   </Table>
-);
+  );
+};

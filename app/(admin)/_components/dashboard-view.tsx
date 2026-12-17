@@ -10,7 +10,8 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { useAuthStore } from '@/lib/auth-store';
-import { formatLongDate, plural } from '@/lib/format';
+import { formatLongDate } from '@/lib/format';
+import { tn, useT } from '@/lib/i18n';
 import { canSeeDashboard, homeFor } from '@/lib/logic';
 import { AttentionList } from './attention-list';
 import { CutBySize } from './cut-by-size';
@@ -39,6 +40,7 @@ export const DashboardView = () => {
 const Dashboard = () => {
   const data = useDashboardData();
   const router = useRouter();
+  const t = useT();
   const { all, focus, derived, loading, error, live } = data;
 
   if (loading && !all) return <PageSkeleton />;
@@ -46,16 +48,16 @@ const Dashboard = () => {
   if (!all || !focus || !derived) {
     return (
       <>
-        <PageHeader title="Production dashboard" subtitle={formatLongDate(new Date())} />
+        <PageHeader title={t('Production dashboard')} subtitle={formatLongDate(new Date())} />
         <Card>
           <EmptyState
             icon={<CloudOff size={20} strokeWidth={1.8} />}
-            title="Could not load the dashboard"
-            message={error ?? 'The backend did not answer.'}
+            title={t('Could not load the dashboard')}
+            message={error ?? t('The backend did not answer.')}
             action={
               <Button onClick={data.reload}>
                 <RefreshCw aria-hidden size={16} strokeWidth={1.8} />
-                Try again
+                {t('Try again')}
               </Button>
             }
           />
@@ -69,12 +71,12 @@ const Dashboard = () => {
   return (
     <>
       <PageHeader
-        title="Production dashboard"
+        title={t('Production dashboard')}
         subtitle={
           <span className="inline-flex flex-wrap items-center gap-2">
-            {formatLongDate(new Date())} · {all.products.length} {plural(all.products.length, 'product')}, {inWork} in
-            production
-            <Badge tone={live ? 'ok' : 'muted'}>{live ? 'Live' : 'Not live'}</Badge>
+            {formatLongDate(new Date())} ·{' '}
+            {tn(t, all.products.length, '{n} product, {w} in production', '{n} products, {w} in production', { w: inWork })}
+            <Badge tone={live ? 'ok' : 'muted'}>{live ? t('Live') : t('Not live')}</Badge>
           </span>
         }
         actions={
@@ -82,7 +84,7 @@ const Dashboard = () => {
             <ProductPicker products={all.products} value={data.selectedCode} onChange={data.select} />
             <Button variant="primary" onClick={() => router.push('/products?add=1')}>
               <Plus aria-hidden size={16} strokeWidth={1.8} />
-              Add product
+              {t('Add product')}
             </Button>
           </>
         }
@@ -90,14 +92,14 @@ const Dashboard = () => {
 
       {error && (
         <p role="status" className="mb-4 rounded-md bg-warning-50 px-4 py-2 text-label text-warning">
-          Showing the last numbers loaded. {error}
+          {t('Showing the last numbers loaded.')} {error}
         </p>
       )}
 
       <div className="flex flex-col gap-6">
         <DashboardStats overview={focus} productCount={data.selectedCode ? 1 : all.products.length} inWork={inWork} />
         <ProductionFlow overview={focus} selected={derived.selected} inTransitPieces={derived.inTransitPieces} />
-        {/* Side column only on very wide screens: the tables need the room (labels also carry Hindi spellings). */}
+        {/* Side column only on very wide screens: the tables need the room (Hindi labels are longer). */}
         <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex min-w-0 flex-col gap-6">
             <ProductsInProduction products={all.products} selectedCode={data.selectedCode} onSelect={data.select} />

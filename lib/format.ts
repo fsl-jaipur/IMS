@@ -1,9 +1,14 @@
+import { currentLang } from './i18n/current-lang';
+
+/** Digits stay Latin (0-9) in both languages, as is usual in Indian business software. */
 const LOCALE = 'en-IN';
+/** Month and weekday names follow the chosen language. */
+const dateLocale = () => (currentLang() === 'hi' ? 'hi-IN' : 'en-GB');
 
 export const formatNumber = (value: number): string => value.toLocaleString(LOCALE);
 
 export const formatMeters = (value: number): string =>
-  `${value.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} m`;
+  `${value.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} ${currentLang() === 'hi' ? 'मी' : 'm'}`;
 
 /** "9829041122" → "98290 41122". Leaves anything that is not 10 digits as it is. */
 export const formatPhone = (phone: string): string => {
@@ -18,11 +23,11 @@ const parseIsoDate = (iso: string): Date => {
 
 /** "2026-12-16" → "16 Dec". */
 export const formatShortDate = (iso: string): string =>
-  parseIsoDate(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  parseIsoDate(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
 
 /** "Wednesday, 16 December 2026". */
 export const formatLongDate = (date: Date): string =>
-  date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  date.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 export const toIsoDate = (date: Date): string => {
   const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -44,4 +49,3 @@ export const initials = (name: string): string =>
     .map((w) => w[0]?.toUpperCase() ?? '')
     .join('');
 
-export const plural = (n: number, one: string, many = `${one}s`): string => (n === 1 ? one : many);

@@ -1,5 +1,7 @@
 import { useAuthStore } from './auth-store';
 import { API_URL } from './constants';
+import { serverMessage, translate, type Lang } from './i18n';
+import { currentLang } from './i18n/current-lang';
 import type {
   AuthUser,
   Overview,
@@ -21,13 +23,19 @@ export class ApiError extends Error {
   }
 }
 
-/** Turns an error into one line for a toast or form message. */
-export const errorMessage = (err: unknown): string => {
+const UNREACHABLE = 'Could not reach the server. Check that the backend is running.';
+
+/**
+ * Turns an error into one line for a toast or form message, in the chosen language
+ * (or the language given: the login page always passes 'en').
+ */
+export const errorMessage = (err: unknown, lang: Lang = currentLang()): string => {
   if (err instanceof ApiError) {
     const first = err.details?.[0];
-    return first ? `${err.message} ${first.message}` : err.message;
+    const main = serverMessage(err.message, lang);
+    return first ? `${main} ${serverMessage(first.message, lang)}` : main;
   }
-  return 'Could not reach the server. Check that the backend is running.';
+  return translate(lang, UNREACHABLE);
 };
 
 type Body = Record<string, unknown> | FormData;
@@ -49,7 +57,7 @@ async function request<T>(method: string, path: string, body?: Body): Promise<T>
       body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
-    throw new ApiError(0, 'Could not reach the server. Check that the backend is running.');
+    throw new ApiError(0, UNREACHABLE);
   }
 
   const data = await res.json().catch(() => ({}));

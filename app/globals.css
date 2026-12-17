@@ -2,8 +2,15 @@
 @tailwind components;
 @tailwind utilities;
 
+html.lang-hi {
+  --font-hindi: var(--font-devanagari);
+}
+
 /* Design tokens. Tailwind colours in tailwind.config.ts read these. */
 :root {
+  /* Hindi font: only switched on while the app is in Hindi (the app shell adds .lang-hi to <html>).
+     The login page never adds it, so the Devanagari font is not even downloaded there. */
+  --font-hindi: system-ui;
   --surface-0: #ffffff;
   --surface-50: #f6f6f3;
   --surface-100: #eeede8;

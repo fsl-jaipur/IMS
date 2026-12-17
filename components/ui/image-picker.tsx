@@ -4,6 +4,7 @@
 import { ImagePlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
+import { useT } from '@/lib/i18n';
 
 interface ImagePickerProps {
   id: string;
@@ -16,6 +17,7 @@ interface ImagePickerProps {
 /** File input for one photo, with a preview of the chosen image. */
 export const ImagePicker = ({ id, file, invalid, describedBy, onChange }: ImagePickerProps) => {
   const [preview, setPreview] = useState<string | null>(null);
+  const t = useT();
 
   useEffect(() => {
     if (!file) return setPreview(null);
@@ -32,7 +34,7 @@ export const ImagePicker = ({ id, file, invalid, describedBy, onChange }: ImageP
       )}
     >
       {preview ? (
-        <img src={preview} alt="Chosen product photo" className="h-20 w-20 shrink-0 rounded-md border border-border object-cover" />
+        <img src={preview} alt={t('Chosen product photo')} className="h-20 w-20 shrink-0 rounded-md border border-border object-cover" />
       ) : (
         <span aria-hidden className="flex h-20 w-20 shrink-0 items-center justify-center rounded-md bg-surface-100 text-ink-muted">
           <ImagePlus size={24} strokeWidth={1.6} />
@@ -43,7 +45,7 @@ export const ImagePicker = ({ id, file, invalid, describedBy, onChange }: ImageP
           htmlFor={id}
           className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-surface-0 px-3 text-label text-ink hover:bg-surface-100"
         >
-          {file ? 'Choose another photo' : 'Choose photo'}
+          {file ? t('Choose another photo') : t('Choose photo')}
         </label>
         <input
           id={id}
@@ -54,8 +56,8 @@ export const ImagePicker = ({ id, file, invalid, describedBy, onChange }: ImageP
           aria-describedby={describedBy}
           onChange={(e) => onChange(e.target.files?.[0] ?? null)}
         />
-        <p className="mt-1.5 truncate text-caption font-normal text-ink-muted" data-no-hindi>
-          {file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB` : 'JPG, PNG or WEBP, up to 5 MB'}
+        <p className="mt-1.5 truncate text-caption font-normal text-ink-muted">
+          {file ? `${file.name} · ${(file.size / 1024 / 1024).toFixed(1)} MB` : t('JPG, PNG or WEBP, up to 5 MB')}
         </p>
       </div>
     </div>

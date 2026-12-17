@@ -1,7 +1,6 @@
-import type { Metadata } from 'next';
 import { ComingNext } from '@/components/admin/coming-next';
 
-export const metadata: Metadata = { title: 'Departments' };
+// The tab title is set by PageHeader, in the chosen language.
 
 export default function DepartmentsPage() {
   return (
@@ -13,8 +12,8 @@ export default function DepartmentsPage() {
         'Stitching: receive, assign to tailors, record their finished pieces, send to Hand Job',
         'Hand Job: receive, assign, record finished pieces, send to Finishing',
         'Finishing: receive, mark finished and packed, record rejections',
-        'Already in the backend: /api/production/{productCode}/…',
       ]}
+      endpoints={['/api/production/{productCode}/…']}
     />
   );
 }

@@ -14,7 +14,7 @@ import { useHighlight } from '@/hooks/use-highlight';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { PRODUCT_EDIT_ROLES } from '@/lib/constants';
-import { plural } from '@/lib/format';
+import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import type { ProductSummary } from '@/lib/types';
 import { ProductDetailsDrawer } from './product-details-drawer';
@@ -27,6 +27,7 @@ const FILTERS: ProductStatus[] = ['Not cut yet', 'In production', 'Packed'];
 export const ProductsView = () => {
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = !!role && PRODUCT_EDIT_ROLES.includes(role);
+  const t = useT();
 
   const { data, error, loading, reload } = useApiData(() => api.listProducts(), []);
   const [products, setProducts] = useState<ProductSummary[]>([]);
@@ -68,7 +69,7 @@ export const ProductsView = () => {
     setProducts((list) => [product, ...list]);
     clearFilters();
     setAddOpen((d) => ({ ...d, open: false }));
-    toast(`${product.productCode} added`);
+    toast(tNow('{code} added', { code: product.productCode }));
     flash(product.productCode);
   };
 
@@ -82,8 +83,8 @@ export const ProductsView = () => {
   return (
     <>
       <PageHeader
-        title="Products"
-        subtitle={`${products.length} ${plural(products.length, 'product')} · ${inProduction} in production`}
+        title={t('Products')}
+        subtitle={`${tn(t, products.length, '{n} product', '{n} products')} · ${t('{n} in production', { n: inProduction })}`}
         actions={
           <>
             <div className="relative">
@@ -95,8 +96,8 @@ export const ProductsView = () => {
               />
               <Input
                 type="search"
-                aria-label="Search products by Product ID"
-                placeholder="Search Product ID"
+                aria-label={t('Search products by Product ID')}
+                placeholder={t('Search Product ID')}
                 className="w-64 max-w-full pl-9"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -105,7 +106,7 @@ export const ProductsView = () => {
             {canEdit && (
               <Button variant="primary" onClick={openAdd}>
                 <Plus aria-hidden size={16} strokeWidth={1.8} />
-                Add product
+                {t('Add product')}
               </Button>
             )}
           </>
@@ -116,21 +117,21 @@ export const ProductsView = () => {
         <Card>
           <EmptyState
             icon={<CloudOff size={20} strokeWidth={1.8} />}
-            title="Could not load products"
+            title={t('Could not load products')}
             message={error}
             action={
               <Button onClick={reload}>
                 <RefreshCw aria-hidden size={16} strokeWidth={1.8} />
-                Try again
+                {t('Try again')}
               </Button>
             }
           />
         </Card>
       ) : (
         <>
-          <div role="group" aria-label="Filter by status" className="mb-4 flex flex-wrap gap-2">
+          <div role="group" aria-label={t('Filter by status')} className="mb-4 flex flex-wrap gap-2">
             <Chip pressed={status === 'All'} onToggle={() => setStatus('All')} count={products.length}>
-              All
+              {t('All')}
             </Chip>
             {FILTERS.map((s) => (
               <Chip
@@ -139,7 +140,7 @@ export const ProductsView = () => {
                 onToggle={() => setStatus(status === s ? 'All' : s)}
                 count={products.filter((p) => productStatus(p) === s).length}
               >
-                {s}
+                {t(s)}
               </Chip>
             ))}
           </div>
@@ -150,20 +151,22 @@ export const ProductsView = () => {
             ) : products.length === 0 ? (
               <EmptyState
                 icon={<PackageSearch size={20} strokeWidth={1.8} />}
-                title="No products yet"
-                message={canEdit ? 'Add the first product with its Product ID and a photo.' : 'An admin or account manager adds products.'}
-                action={canEdit ? <Button onClick={openAdd}>Add product</Button> : undefined}
+                title={t('No products yet')}
+                message={canEdit ? t('Add the first product with its Product ID and a photo.') : t('An admin or account manager adds products.')}
+                action={canEdit ? <Button onClick={openAdd}>{t('Add product')}</Button> : undefined}
               />
             ) : (
               <EmptyState
                 icon={<PackageSearch size={20} strokeWidth={1.8} />}
-                title="No products match"
+                title={t('No products match')}
                 message={
                   query
-                    ? `Nothing matches “${query.trim()}”${status === 'All' ? '' : ` in ${status}`}.`
-                    : `No products are ${status.toLowerCase()}.`
+                    ? status === 'All'
+                      ? t('Nothing matches “{q}”.', { q: query.trim() })
+                      : t('Nothing matches “{q}” in {status}.', { q: query.trim(), status: t(status) })
+                    : t('No products in “{status}”.', { status: t(status) })
                 }
-                action={<Button onClick={clearFilters}>Clear filters</Button>}
+                action={<Button onClick={clearFilters}>{t('Clear filters')}</Button>}
               />
             )}
           </Card>

@@ -6,6 +6,7 @@ import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, Select, describedBy } from '@/components/ui/field';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { ROLES, ROLE_HELP, ROLE_LABEL } from '@/lib/constants';
+import { useT } from '@/lib/i18n';
 import type { Role, User } from '@/lib/types';
 import {
   MANAGER_FIELD_ORDER,
@@ -39,7 +40,11 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
   const isSelf = !!manager && manager.userId === currentUserId;
   const [values, setValues] = useState<ManagerFormValues>(() => (manager ? managerToForm(manager) : emptyManagerForm()));
   const [errors, setErrors] = useState<ManagerFormErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  // Raw error, turned into text at render time so it follows the language toggle.
+  const [formError, setFormError] = useState<unknown>(null);
+  const t = useT();
+  // Field errors are stored as English keys and translated when shown.
+  const err = (key?: string) => (key ? t(key) : undefined);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -78,12 +83,12 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
             ...(d.password ? { password: d.password } : {}),
           });
       onSaved(user, isNew);
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
         setErrors({ email: 'Another login already uses this email' });
         document.getElementById(FIELD_ID.email)?.focus();
       } else {
-        setFormError(errorMessage(err));
+        setFormError(e);
       }
       setSaving(false);
     }
@@ -93,21 +98,21 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
     <Drawer
       open={open}
       onClose={saving ? () => undefined : onClose}
-      title={isNew ? 'Add manager' : 'Edit manager'}
-      description={isNew ? 'Create a login for someone who updates a department.' : ROLE_LABEL[manager.role]}
+      title={isNew ? t('Add manager') : t('Edit manager')}
+      description={isNew ? t('Create a login for someone who updates a department.') : t(ROLE_LABEL[manager.role])}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button variant="primary" type="submit" form="manager-form" disabled={saving}>
-            {saving ? 'Saving…' : isNew ? 'Add manager' : 'Save changes'}
+            {saving ? t('Saving…') : isNew ? t('Add manager') : t('Save changes')}
           </Button>
         </>
       }
     >
       <form id="manager-form" noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
-        <Field id="manager-name" label="Full name" required error={errors.fullName}>
+        <Field id="manager-name" label={t('Full name')} required error={err(errors.fullName)}>
           <Input
             id="manager-name"
             value={values.fullName}
@@ -115,17 +120,17 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
             aria-required="true"
             aria-describedby={describedBy('manager-name', undefined, errors.fullName)}
             autoComplete="off"
-            placeholder="e.g. Kavita Joshi"
+            placeholder={t('e.g. Kavita Joshi')}
             onChange={(e) => update('fullName', e.target.value)}
           />
         </Field>
 
         <Field
           id="manager-email"
-          label="Email"
+          label={t('Email')}
           required
-          help={isNew ? 'They log in with this email.' : 'The login email cannot be changed.'}
-          error={errors.email}
+          help={isNew ? t('They log in with this email.') : t('The login email cannot be changed.')}
+          error={err(errors.email)}
         >
           <Input
             id="manager-email"
@@ -141,7 +146,7 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
           />
         </Field>
 
-        <Field id="manager-phone" label="Mobile number" optional error={errors.phone}>
+        <Field id="manager-phone" label={t('Mobile number')} optional error={err(errors.phone)}>
           <div className="relative">
             <span aria-hidden className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-body text-ink-muted">
               +91
@@ -164,9 +169,9 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
 
         <Field
           id="manager-role"
-          label="Role"
-          help={isSelf ? 'You cannot change your own role.' : ROLE_HELP[values.role]}
-          error={errors.role}
+          label={t('Role')}
+          help={isSelf ? t('You cannot change your own role.') : t(ROLE_HELP[values.role])}
+          error={err(errors.role)}
         >
           <Select
             id="manager-role"
@@ -177,7 +182,7 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
           >
             {ROLES.map((r) => (
               <option key={r} value={r}>
-                {ROLE_LABEL[r]}
+                {t(ROLE_LABEL[r])}
               </option>
             ))}
           </Select>
@@ -185,11 +190,11 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
 
         <Field
           id="manager-password"
-          label={isNew ? 'Password' : 'New password'}
+          label={isNew ? t('Password') : t('New password')}
           required={isNew}
           optional={!isNew}
-          help={isNew ? 'At least 8 characters. Share it with them; they use it to log in.' : 'Leave blank to keep the current password.'}
-          error={errors.password}
+          help={isNew ? t('At least 8 characters. Share it with them; they use it to log in.') : t('Leave blank to keep the current password.')}
+          error={err(errors.password)}
         >
           <Input
             id="manager-password"
@@ -203,9 +208,9 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
           />
         </Field>
 
-        {formError && (
+        {formError !== null && (
           <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
-            {formError}
+            {errorMessage(formError)}
           </p>
         )}
       </form>

@@ -10,6 +10,7 @@ import { useApiData } from '@/hooks/use-api-data';
 import { api, errorMessage } from '@/lib/api';
 import { STAGES } from '@/lib/constants';
 import { formatMeters, formatNumber, formatShortDate } from '@/lib/format';
+import { t as tNow, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import { imageSchema } from './product-form';
 
@@ -28,12 +29,13 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
     [productCode],
   );
   const [uploading, setUploading] = useState(false);
+  const t = useT();
 
   const replaceImage = async (file: File | null) => {
     if (!file || !productCode) return;
     const check = imageSchema.safeParse(file);
     if (!check.success) {
-      toast(check.error.issues[0].message);
+      toast(tNow(check.error.issues[0].message));
       return;
     }
     setUploading(true);
@@ -41,7 +43,7 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
       const r = await api.replaceProductImage(productCode, file);
       onImageChanged(productCode, r.imageUrl);
       await reload();
-      toast('Photo updated');
+      toast(tNow('Photo updated'));
     } catch (err) {
       toast(errorMessage(err));
     } finally {
@@ -55,15 +57,15 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
     <Drawer
       open={open}
       onClose={onClose}
-      title={productCode ?? 'Product'}
-      description={data ? `Received ${formatShortDate(data.product.receivedAt.slice(0, 10))}` : undefined}
-      footer={<Button onClick={onClose}>Close</Button>}
+      title={productCode ?? t('Product')}
+      description={data ? t('Received {date}', { date: formatShortDate(data.product.receivedAt.slice(0, 10)) }) : undefined}
+      footer={<Button onClick={onClose}>{t('Close')}</Button>}
     >
       {loading && !data ? (
-        <div aria-busy="true" aria-label="Loading" className="h-40 animate-pulse rounded-md bg-surface-100" />
+        <div aria-busy="true" aria-label={t('Loading')} className="h-40 animate-pulse rounded-md bg-surface-100" />
       ) : error || !data ? (
         <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
-          {error ?? 'Product not found.'}
+          {error ?? t('Product not found.')}
         </p>
       ) : (
         <div className="flex flex-col gap-6">
@@ -76,7 +78,7 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
                   aria-disabled={uploading || undefined}
                   className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-surface-0 px-3 text-label text-ink hover:bg-surface-100"
                 >
-                  {uploading ? 'Uploading…' : 'Replace photo'}
+                  {uploading ? t('Uploading…') : t('Replace photo')}
                 </label>
                 <input
                   id="replace-image"
@@ -95,28 +97,28 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
 
           <section aria-labelledby="bundles-title">
             <h3 id="bundles-title" className="text-heading text-ink">
-              Fabric bundles
+              {t('Fabric bundles')}
             </h3>
             {data.rawMaterials.length === 0 ? (
-              <p className="mt-1 text-body text-ink-muted">No fabric received yet.</p>
+              <p className="mt-1 text-body text-ink-muted">{t('No fabric received yet.')}</p>
             ) : (
-              <Table label="Fabric bundles" className="mt-2 rounded-md border border-border">
+              <Table label={t('Fabric bundles')} className="mt-2 rounded-md border border-border">
                 <THead>
                   <tr>
-                    <TH>Bundle</TH>
-                    <TH className="text-right">Received</TH>
-                    <TH className="text-right">Used</TH>
-                    <TH className="text-right">Left</TH>
+                    <TH>{t('Bundle')}</TH>
+                    <TH className="text-right">{t('Received')}</TH>
+                    <TH className="text-right">{t('Used')}</TH>
+                    <TH className="text-right">{t('Left')}</TH>
                   </tr>
                 </THead>
                 <TBody>
                   {data.rawMaterials.map((b) => (
                     <TR key={b.item}>
                       <TD>
-                        <p className="text-label">{b.item}</p>
+                        <p className="text-label">{t(b.item)}</p>
                         {b.rejectedMeters > 0 && (
-                          <p className="text-caption font-normal text-danger" data-no-hindi>
-                            {formatMeters(b.rejectedMeters)} rejected · {b.rejectionReason}
+                          <p className="text-caption font-normal text-danger">
+                            {t('{m} rejected', { m: formatMeters(b.rejectedMeters) })} · {b.rejectionReason}
                           </p>
                         )}
                       </TD>
@@ -133,25 +135,25 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
           {stagesWithRows.map((stage) => (
             <section key={stage.code} aria-labelledby={`stage-${stage.code}`}>
               <h3 id={`stage-${stage.code}`} className="flex items-center gap-2 text-heading text-ink">
-                {stage.name}
-                {stage.rows.length === 0 && <Badge tone="muted">Not started</Badge>}
+                {t(stage.name)}
+                {stage.rows.length === 0 && <Badge tone="muted">{t('Not started')}</Badge>}
               </h3>
               {stage.rows.length > 0 && (
-                <Table label={`${stage.name} by item and size`} className="mt-2 rounded-md border border-border">
+                <Table label={t('{stage} by item and size', { stage: t(stage.name) })} className="mt-2 rounded-md border border-border">
                   <THead>
                     <tr>
-                      <TH>Item</TH>
-                      <TH className="text-right">{stage.code === 'CUTTING' ? 'Cut' : 'In'}</TH>
-                      <TH className="text-right">{stage.code === 'FINISHING' ? 'Packed' : 'Done'}</TH>
-                      <TH className="text-right">Rej.</TH>
-                      <TH className="text-right">{stage.code === 'FINISHING' ? 'Left' : 'Sent'}</TH>
+                      <TH>{t('Item')}</TH>
+                      <TH className="text-right">{stage.code === 'CUTTING' ? t('Cut') : t('In')}</TH>
+                      <TH className="text-right">{stage.code === 'FINISHING' ? t('Packed') : t('Done')}</TH>
+                      <TH className="text-right">{t('Rej.')}</TH>
+                      <TH className="text-right">{stage.code === 'FINISHING' ? t('Left') : t('Sent')}</TH>
                     </tr>
                   </THead>
                   <TBody>
                     {stage.rows.map((r) => (
                       <TR key={`${r.item}-${r.size}`}>
                         <TD className="whitespace-nowrap text-label">
-                          {r.item} {r.size}
+                          {t(r.item)} {r.size}
                         </TD>
                         <TD className="tabular text-right">{formatNumber(r.received)}</TD>
                         <TD className="tabular text-right">{formatNumber(r.processed)}</TD>

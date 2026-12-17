@@ -13,7 +13,7 @@ import { useHighlight } from '@/hooks/use-highlight';
 import { api, errorMessage } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { UNDO_TOAST_MS } from '@/lib/constants';
-import { plural } from '@/lib/format';
+import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import type { User } from '@/lib/types';
 import { ManagerDrawer } from './manager-drawer';
@@ -32,6 +32,7 @@ export const ManagersView = () => (
 
 const Managers = () => {
   const currentUserId = useAuthStore((s) => s.user?.userId);
+  const t = useT();
   const { data, error, loading, reload } = useApiData(() => api.listUsers(), []);
   const [managers, setManagers] = useState<User[]>([]);
   useEffect(() => {
@@ -60,10 +61,10 @@ const Managers = () => {
   const handleSaved = (user: User, isNew: boolean) => {
     if (isNew) {
       setManagers((list) => [...list, user]);
-      toast(`${user.fullName} added · they can log in now`);
+      toast(tNow('{name} added · they can log in now', { name: user.fullName }));
     } else {
       replace(user);
-      toast(`${user.fullName} updated`);
+      toast(tNow('{name} updated', { name: user.fullName }));
     }
     closeDrawer();
     flash(user.userId);
@@ -93,10 +94,10 @@ const Managers = () => {
     const removed = await setActive(m, false);
     focusById(removeButtonId(m.userId));
     if (!removed) return;
-    toast(`${m.fullName} removed`, {
+    toast(tNow('{name} removed', { name: m.fullName }), {
       duration: UNDO_TOAST_MS,
       action: {
-        label: 'Undo',
+        label: tNow('Undo'),
         onClick: async () => {
           if (await setActive(removed, true)) flash(removed.userId);
         },
@@ -106,7 +107,7 @@ const Managers = () => {
 
   const reactivate = async (m: User) => {
     if (await setActive(m, true)) {
-      toast(`${m.fullName} can log in again`);
+      toast(tNow('{name} can log in again', { name: m.fullName }));
       flash(m.userId);
     }
   };
@@ -118,12 +119,12 @@ const Managers = () => {
   return (
     <>
       <PageHeader
-        title="Managers"
-        subtitle={`${activeCount} ${plural(activeCount, 'person', 'people')} can log in`}
+        title={t('Managers')}
+        subtitle={tn(t, activeCount, '{n} person can log in', '{n} people can log in')}
         actions={
           <Button id={ADD_BUTTON_ID} variant="primary" onClick={() => openDrawer(null)}>
             <Plus aria-hidden size={16} strokeWidth={1.8} />
-            Add manager
+            {t('Add manager')}
           </Button>
         }
       />
@@ -132,12 +133,12 @@ const Managers = () => {
         <Card>
           <EmptyState
             icon={<CloudOff size={20} strokeWidth={1.8} />}
-            title="Could not load managers"
+            title={t('Could not load managers')}
             message={error}
             action={
               <Button onClick={reload}>
                 <RefreshCw aria-hidden size={16} strokeWidth={1.8} />
-                Try again
+                {t('Try again')}
               </Button>
             }
           />
@@ -162,9 +163,9 @@ const Managers = () => {
             ) : (
               <EmptyState
                 icon={<Users size={20} strokeWidth={1.8} />}
-                title="No managers yet"
-                message="Add the people who record pieces in each department."
-                action={<Button onClick={() => openDrawer(null)}>Add manager</Button>}
+                title={t('No managers yet')}
+                message={t('Add the people who record pieces in each department.')}
+                action={<Button onClick={() => openDrawer(null)}>{t('Add manager')}</Button>}
               />
             )}
           </Card>

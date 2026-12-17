@@ -46,7 +46,8 @@ const config: Config = {
         toast: 'var(--toast)',
       },
       fontFamily: {
-        sans: ['var(--font-inter)', 'system-ui', 'sans-serif'],
+        // --font-hindi points at the Devanagari font only while Hindi is on (see globals.css).
+        sans: ['var(--font-inter)', 'var(--font-hindi)', 'system-ui', 'sans-serif'],
       },
       fontSize: {
         display: ['28px', { lineHeight: '34px', fontWeight: '600', letterSpacing: '-0.02em' }],

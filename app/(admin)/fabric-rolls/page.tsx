@@ -1,7 +1,6 @@
-import type { Metadata } from 'next';
 import { ComingNext } from '@/components/admin/coming-next';
 
-export const metadata: Metadata = { title: 'Raw material' };
+// The tab title is set by PageHeader, in the chosen language.
 
 export default function RawMaterialPage() {
   return (
@@ -12,8 +11,8 @@ export default function RawMaterialPage() {
         'Meters received per bundle, with rejected meters and a reason',
         'A second delivery adds to the meters already received',
         'Meters used in cutting and meters left, per bundle',
-        'Already in the backend: POST /api/products/{productCode}/raw-materials',
       ]}
+      endpoints={['POST /api/products/{productCode}/raw-materials']}
     />
   );
 }

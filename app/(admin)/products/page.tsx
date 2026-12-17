@@ -1,7 +1,6 @@
-import type { Metadata } from 'next';
 import { ProductsView } from './_components/products-view';
 
-export const metadata: Metadata = { title: 'Products' };
+// The tab title is set by PageHeader, in the chosen language.
 
 export default function ProductsPage() {
   return <ProductsView />;

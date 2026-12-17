@@ -1,5 +1,6 @@
 import { DASHBOARD_ROLES, LOW_FABRIC_METERS, ROLE_STAGE, STAGES } from './constants';
-import { formatMeters, formatNumber, plural } from './format';
+import { formatMeters, formatNumber } from './format';
+import { tEn, tn, type T } from './i18n';
 import type { Alert, Overview, ProductProgress, Role, StageCode, User } from './types';
 
 /** Index 0..3 of the furthest department a product has reached; -1 if nothing is cut yet. */
@@ -11,32 +12,50 @@ export const furthestStage = (p: Pick<ProductProgress, 'cut' | 'inStitching' | '
   return -1;
 };
 
-export const stageLabel = (index: number): string => (index < 0 ? 'Not cut yet' : STAGES[index].name);
+export const stageLabel = (index: number, tr: T = tEn): string => tr(index < 0 ? 'Not cut yet' : STAGES[index].name);
 
 /** Pieces in a department right now, per product row. */
 export const piecesIn = (p: ProductProgress): number => p.inStitching + p.inHandJob + p.inFinishing;
 
-/** Builds the "Needs attention" list from the dashboard overview. Most urgent first. */
-export const buildAlerts = (o: Pick<Overview, 'inTransit' | 'recentRejections' | 'bundles'>, limit = 8): Alert[] => {
+/**
+ * Builds the "Needs attention" list from the dashboard overview. Most urgent first.
+ * `tr` translates the text; product IDs and the reasons people typed stay as entered.
+ */
+export const buildAlerts = (
+  o: Pick<Overview, 'inTransit' | 'recentRejections' | 'bundles'>,
+  tr: T = tEn,
+  limit = 8,
+): Alert[] => {
   const alerts: Alert[] = [];
 
   for (const t of o.inTransit) {
     alerts.push({
       id: `transit-${t.productCode}-${t.fromStage}-${t.item}-${t.size}`,
       tone: 'warn',
-      title: `${formatNumber(t.pieces)} ${plural(t.pieces, 'piece')} not received by ${t.toStage ?? 'next department'}`,
-      detail: `${t.productCode} · ${t.item} ${t.size} · sent by ${t.fromStage}`,
+      title: tn(tr, t.pieces, '{n} piece not received by {stage}', '{n} pieces not received by {stage}', {
+        n: formatNumber(t.pieces),
+        stage: tr(t.toStage ?? 'next department'),
+      }),
+      detail: tr('{code} · {item} {size} · sent by {stage}', {
+        code: t.productCode,
+        item: tr(t.item),
+        size: t.size,
+        stage: tr(t.fromStage),
+      }),
       productCode: t.productCode,
     });
   }
 
   for (const r of o.recentRejections.slice(0, 5)) {
-    const amount = r.pieces != null ? `${formatNumber(r.pieces)} ${plural(r.pieces, 'piece')}` : formatMeters(r.meters ?? 0);
-    const what = [r.item, r.size].filter(Boolean).join(' ');
+    const amount =
+      r.pieces != null
+        ? tn(tr, r.pieces, '{n} piece', '{n} pieces', { n: formatNumber(r.pieces) })
+        : formatMeters(r.meters ?? 0);
+    const what = [r.item ? tr(r.item) : null, r.size].filter(Boolean).join(' ');
     alerts.push({
       id: `rej-${r.productCode}-${r.stage}-${r.at}-${r.reason}`,
       tone: 'bad',
-      title: `${amount} rejected in ${r.stage}`,
+      title: tr('{amount} rejected in {stage}', { amount, stage: tr(r.stage) }),
       detail: `${r.productCode}${what ? ` · ${what}` : ''} · ${r.reason}`,
       productCode: r.productCode,
     });
@@ -47,8 +66,12 @@ export const buildAlerts = (o: Pick<Overview, 'inTransit' | 'recentRejections' |
       alerts.push({
         id: `low-${b.productCode}-${b.item}`,
         tone: 'fabric',
-        title: `${b.item} fabric running low`,
-        detail: `${b.productCode} · ${formatMeters(b.remainingMeters)} left of ${formatMeters(b.receivedMeters)}`,
+        title: tr('{item} fabric running low', { item: tr(b.item) }),
+        detail: tr('{code} · {left} left of {total}', {
+          code: b.productCode,
+          left: formatMeters(b.remainingMeters),
+          total: formatMeters(b.receivedMeters),
+        }),
         productCode: b.productCode,
       });
     }

@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- Cloudinary already serves resized images; next/image would need extra domain config */
 import { cn } from '@/lib/cn';
 import { initials } from '@/lib/format';
+import { useT } from '@/lib/i18n';
 
 const SIZES = { sm: 'h-9 w-9', md: 'h-12 w-12', lg: 'h-40 w-40' } as const;
 
@@ -14,6 +15,7 @@ export const ProductImage = ({
   code: string;
   size?: keyof typeof SIZES;
 }) => {
+  const t = useT();
   if (!src) {
     return (
       <span
@@ -30,7 +32,7 @@ export const ProductImage = ({
   return (
     <img
       src={thumb}
-      alt={size === 'lg' ? `Photo of ${code}` : ''}
+      alt={size === 'lg' ? t('Photo of {code}', { code }) : ''}
       loading="lazy"
       className={cn('shrink-0 rounded-md border border-border bg-surface-100 object-cover', SIZES[size])}
     />

@@ -10,6 +10,7 @@ import { StageTracker } from '@/components/ui/stage-tracker';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
 import { formatNumber, formatShortDate } from '@/lib/format';
+import { useT } from '@/lib/i18n';
 import { furthestStage, stageLabel } from '@/lib/logic';
 import type { ProductProgress } from '@/lib/types';
 
@@ -34,36 +35,37 @@ const Num = ({ value, tone }: { value: number; tone?: 'bad' | 'ok' }) => (
 
 export const ProductsInProduction = ({ products, selectedCode, onSelect }: ProductsInProductionProps) => {
   const toggle = (code: string) => onSelect(selectedCode === code ? null : code);
+  const t = useT();
 
   return (
     <Card>
       <CardHeader
-        title="Products"
-        subtitle={selectedCode ? 'Showing one product. Select it again to see all.' : 'Select a product to follow it above'}
+        title={t('Products')}
+        subtitle={selectedCode ? t('Showing one product. Select it again to see all.') : t('Select a product to follow it above')}
       />
       {products.length === 0 ? (
         <EmptyState
           icon={<PackageOpen size={20} strokeWidth={1.8} />}
-          title="No products yet"
-          message="Register a product to start tracking it through the departments."
+          title={t('No products yet')}
+          message={t('Register a product to start tracking it through the departments.')}
           action={
             <Link href="/products?add=1" className="text-label text-fabric-700 underline underline-offset-2">
-              Add a product
+              {t('Add a product')}
             </Link>
           }
         />
       ) : (
-        <Table label="Products in production" className="mt-3">
+        <Table label={t('Products in production')} className="mt-3">
           <THead>
             <tr>
-              <TH>Product</TH>
-              <TH>Stage</TH>
-              <TH className="text-right">Cut</TH>
-              <TH className="text-right">Stitching</TH>
-              <TH className="text-right">Hand Job</TH>
-              <TH className="text-right">Finishing</TH>
-              <TH className="text-right">Packed</TH>
-              <TH className="text-right">Rejected</TH>
+              <TH>{t('Product')}</TH>
+              <TH>{t('Stage')}</TH>
+              <TH className="text-right">{t('Cut')}</TH>
+              <TH className="text-right">{t('Stitching')}</TH>
+              <TH className="text-right">{t('Hand Job')}</TH>
+              <TH className="text-right">{t('Finishing')}</TH>
+              <TH className="text-right">{t('Packed')}</TH>
+              <TH className="text-right">{t('Rejected')}</TH>
             </tr>
           </THead>
           <TBody>
@@ -84,13 +86,13 @@ export const ProductsInProduction = ({ products, selectedCode, onSelect }: Produ
                           type="button"
                           aria-pressed={isSelected}
                           className="whitespace-nowrap rounded-sm text-label font-semibold text-ink"
-                          data-no-hindi
+
                         >
                           {p.productCode}
-                          <span className="sr-only">{isSelected ? ', selected. Show all products' : ', show this product'}</span>
+                          <span className="sr-only">{isSelected ? t(', selected. Show all products') : t(', show this product')}</span>
                         </button>
                         <p className="whitespace-nowrap text-caption font-normal text-ink-muted">
-                          Received {formatShortDate(p.receivedAt.slice(0, 10))}
+                          {t('Received {date}', { date: formatShortDate(p.receivedAt.slice(0, 10)) })}
                         </p>
                       </div>
                     </div>
@@ -98,7 +100,7 @@ export const ProductsInProduction = ({ products, selectedCode, onSelect }: Produ
                   <TD>
                     <div className="flex flex-col items-start gap-1.5">
                       <Badge tone={stage < 0 ? 'fabric' : p.packedReady > 0 && p.packedReady >= p.cut ? 'ok' : 'production'}>
-                        {stageLabel(stage)}
+                        {stageLabel(stage, t)}
                       </Badge>
                       <StageTracker stage={stage} />
                     </div>

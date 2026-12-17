@@ -1,7 +1,6 @@
-import type { Metadata } from 'next';
 import { ManagersView } from './_components/managers-view';
 
-export const metadata: Metadata = { title: 'Managers' };
+// The tab title is set by PageHeader, in the chosen language.
 
 export default function ManagersPage() {
   return <ManagersView />;

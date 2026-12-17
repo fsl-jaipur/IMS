@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage } from '@/lib/api';
+import { useLang } from '@/lib/i18n';
 
 interface ApiData<T> {
   data: T | null;
@@ -17,7 +18,8 @@ interface ApiData<T> {
  */
 export const useApiData = <T,>(load: () => Promise<T>, deps: unknown[]): ApiData<T> => {
   const [data, setData] = useState<T | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Keep the error itself, so its message follows a language switch made after it happened.
+  const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
   const requestId = useRef(0);
   const loadRef = useRef(load);
@@ -32,7 +34,7 @@ export const useApiData = <T,>(load: () => Promise<T>, deps: unknown[]): ApiData
       setError(null);
     } catch (err) {
       if (id !== requestId.current) return;
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       if (id === requestId.current) setLoading(false);
     }
@@ -43,5 +45,7 @@ export const useApiData = <T,>(load: () => Promise<T>, deps: unknown[]): ApiData
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
 
-  return { data, error, loading, reload };
+  // Subscribing to the language re-renders the caller, so the error text follows the toggle.
+  const lang = useLang();
+  return { data, error: error === null ? null : errorMessage(error, lang), loading, reload };
 };

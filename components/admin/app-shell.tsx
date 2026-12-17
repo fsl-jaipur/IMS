@@ -7,25 +7,45 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Toaster } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 import { hydrateAuth, useAuthStore } from '@/lib/auth-store';
+import { hydrateLanguage, useLanguageStore, useT } from '@/lib/i18n';
+import { LanguageToggle } from './language-toggle';
 import { PageSkeleton } from './page-skeleton';
 import { Sidebar } from './sidebar';
 
 /**
- * Fixed sidebar from lg up; an off-canvas menu below.
- * Pages render only for a logged-in user; anyone else is sent to /login.
+ * Fixed sidebar from lg up; an off-canvas menu below. The language toggle sits in the top-right corner.
+ * Pages render only for a logged-in user (anyone else is sent to /login) and only once the saved
+ * language is known, so a refresh never shows one language and then switches to the other.
  */
 export const AppShell = ({ children }: { children: ReactNode }) => {
   const hydrated = useAuthStore((s) => s.hydrated);
   const token = useAuthStore((s) => s.token);
   const signedOut = useAuthStore((s) => s.signedOut);
   const setUser = useAuthStore((s) => s.setUser);
+  const langReady = useLanguageStore((s) => s.hydrated);
+  const lang = useLanguageStore((s) => s.lang);
+  const t = useT();
   const [menuOpen, setMenuOpen] = useState(false);
   const pathname = usePathname();
   const router = useRouter();
 
   useEffect(() => {
     void hydrateAuth();
+    void hydrateLanguage();
   }, []);
+
+  // Apply the chosen language to the whole page (screen readers, Hindi font). Undone when leaving the app,
+  // so the login page is always plain English.
+  useEffect(() => {
+    if (!langReady) return;
+    const html = document.documentElement;
+    html.lang = lang === 'hi' ? 'hi' : 'en-IN';
+    html.classList.toggle('lang-hi', lang === 'hi');
+    return () => {
+      html.lang = 'en-IN';
+      html.classList.remove('lang-hi');
+    };
+  }, [lang, langReady]);
 
   // Not logged in or the session expired: go to the login page, then come back here.
   // After Log out on purpose, the next login starts at that person's home screen instead.
@@ -56,7 +76,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
 
-  const ready = hydrated && Boolean(token);
+  const ready = hydrated && langReady && Boolean(token);
 
   return (
     <div className="min-h-screen">
@@ -64,14 +84,16 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface-0 focus:px-3 focus:py-2"
       >
-        Skip to content
+        {t('Skip to content')}
       </a>
 
-      <aside className="fixed inset-y-0 left-0 z-30 hidden lg:block">
-        <Sidebar />
-      </aside>
+      {ready && (
+        <aside className="fixed inset-y-0 left-0 z-30 hidden lg:block">
+          <Sidebar />
+        </aside>
+      )}
 
-      {menuOpen && (
+      {ready && menuOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div aria-hidden className="absolute inset-0 bg-scrim" onClick={() => setMenuOpen(false)} />
           <aside className="relative h-full w-sidebar animate-slide-in shadow-overlay">
@@ -81,11 +103,14 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
       )}
 
       <div className="lg:pl-sidebar">
-        <div className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-surface-0 px-4 lg:hidden">
-          <IconButton label="Open menu" onClick={() => setMenuOpen(true)} aria-expanded={menuOpen}>
-            <Menu size={20} strokeWidth={1.8} />
-          </IconButton>
-          <span className="text-heading text-ink">Kurta IMS</span>
+        <div className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-surface-0 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-2 lg:hidden">
+            <IconButton label={t('Open menu')} onClick={() => setMenuOpen(true)} aria-expanded={menuOpen}>
+              <Menu size={20} strokeWidth={1.8} />
+            </IconButton>
+            <span className="text-heading text-ink">{t('Kurta IMS')}</span>
+          </div>
+          <div className="ml-auto">{ready && <LanguageToggle />}</div>
         </div>
 
         <main id="main" className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
@@ -93,7 +118,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
         </main>
       </div>
 
-      <Toaster />
+      {ready && <Toaster />}
     </div>
   );
 };

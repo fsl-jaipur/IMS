@@ -1,5 +1,8 @@
+'use client';
+
 import { StatCard } from '@/components/ui/stat-card';
-import { formatNumber, plural } from '@/lib/format';
+import { formatNumber } from '@/lib/format';
+import { tn, useT } from '@/lib/i18n';
 import type { Overview } from '@/lib/types';
 
 interface DashboardStatsProps {
@@ -10,36 +13,49 @@ interface DashboardStatsProps {
 
 export const DashboardStats = ({ overview, productCount, inWork }: DashboardStatsProps) => {
   const { totals, fabric } = overview;
+  const t = useT();
+  const m = t('m');
+  const pcs = t('pcs');
   return (
-    <section aria-label="Key figures" className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+    <section aria-label={t('Key figures')} className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
       <StatCard
         tone="fabric"
-        label="Fabric left"
+        label={t('Fabric left')}
         value={formatNumber(Math.round(fabric.remainingMeters))}
-        unit="m"
-        note={`${formatNumber(Math.round(fabric.receivedMeters))} m received · ${fabric.bundles} ${plural(fabric.bundles, 'bundle')}`}
+        unit={m}
+        note={`${t('{m} m received', { m: formatNumber(Math.round(fabric.receivedMeters)) })} · ${tn(t, fabric.bundles, '{n} bundle', '{n} bundles')}`}
       />
       <StatCard
         tone="production"
-        label="Pieces cut"
+        label={t('Pieces cut')}
         value={formatNumber(totals.totalCut)}
-        unit="pcs"
-        note={`${productCount} ${plural(productCount, 'product')} · ${inWork} in production`}
+        unit={pcs}
+        note={`${tn(t, productCount, '{n} product', '{n} products')} · ${t('{n} in production', { n: inWork })}`}
       />
       <StatCard
         tone="production"
-        label="In production"
+        label={t('In production')}
         value={formatNumber(totals.inProduction)}
-        unit="pcs"
-        note="Stitching, Hand Job and Finishing"
+        unit={pcs}
+        note={t('Stitching, Hand Job and Finishing')}
       />
-      <StatCard tone="ok" label="Packed & ready" value={formatNumber(totals.packedReady)} unit="pcs" note="Finished and packed" />
+      <StatCard
+        tone="ok"
+        label={t('Packed & ready')}
+        value={formatNumber(totals.packedReady)}
+        unit={pcs}
+        note={t('Finished and packed')}
+      />
       <StatCard
         tone="warn"
-        label="Rejected"
+        label={t('Rejected')}
         value={formatNumber(totals.totalRejected)}
-        unit="pcs"
-        note={fabric.rejectedMeters > 0 ? `+ ${formatNumber(fabric.rejectedMeters)} m fabric` : 'Every rejection has a reason'}
+        unit={pcs}
+        note={
+          fabric.rejectedMeters > 0
+            ? t('+ {m} m fabric', { m: formatNumber(fabric.rejectedMeters) })
+            : t('Every rejection has a reason')
+        }
       />
     </section>
   );

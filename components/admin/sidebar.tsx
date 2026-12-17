@@ -8,6 +8,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { ROLE_LABEL } from '@/lib/constants';
 import { initials } from '@/lib/format';
 import { NAV_SECTIONS, canSee } from './nav-items';
+import { useT } from '@/lib/i18n';
 
 const isActive = (pathname: string, href: string) =>
   href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
@@ -17,6 +18,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  const t = useT();
 
   const handleLogout = () => {
     logout(true);
@@ -29,16 +31,16 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
         <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-sm bg-brand text-caption text-white">
           K
         </span>
-        <span className="text-heading text-white">Kurta IMS</span>
+        <span className="text-heading text-white">{t('Kurta IMS')}</span>
       </div>
 
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 py-2">
+      <nav aria-label={t('Main')} className="flex-1 overflow-y-auto px-3 py-2">
         {NAV_SECTIONS.map((section) => {
           const items = section.items.filter((item) => canSee(item, user?.role));
           if (items.length === 0) return null;
           return (
             <div key={section.title} className="mb-6">
-              <p className="px-2 pb-2 text-caption uppercase tracking-wider text-sidebar-muted">{section.title}</p>
+              <p className="px-2 pb-2 text-caption uppercase tracking-wider text-sidebar-muted">{t(section.title)}</p>
               <ul className="flex flex-col gap-0.5">
                 {items.map(({ href, label, icon: Icon }) => {
                   const active = isActive(pathname, href);
@@ -54,7 +56,7 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
                         )}
                       >
                         <Icon aria-hidden size={18} strokeWidth={1.8} />
-                        {label}
+                        {t(label)}
                       </Link>
                     </li>
                   );
@@ -70,16 +72,16 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
           {user ? initials(user.fullName) : '…'}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-label text-white" data-no-hindi>
+          <p className="truncate text-label text-white">
             {user?.fullName ?? ' '}
           </p>
-          <p className="truncate text-caption text-sidebar-muted">{user ? ROLE_LABEL[user.role] : ' '}</p>
+          <p className="truncate text-caption text-sidebar-muted">{user ? t(ROLE_LABEL[user.role]) : ' '}</p>
         </div>
         <button
           type="button"
           onClick={handleLogout}
-          aria-label="Log out"
-          title="Log out"
+          aria-label={t('Log out')}
+          title={t('Log out')}
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-white"
         >
           <LogOut aria-hidden size={16} strokeWidth={1.8} />

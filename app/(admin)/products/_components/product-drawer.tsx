@@ -6,6 +6,7 @@ import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, describedBy } from '@/components/ui/field';
 import { ImagePicker } from '@/components/ui/image-picker';
 import { ApiError, api, errorMessage } from '@/lib/api';
+import { useT } from '@/lib/i18n';
 import type { ProductSummary } from '@/lib/types';
 import {
   PRODUCT_FIELD_ORDER,
@@ -32,7 +33,11 @@ const FIELD_ID: Record<keyof ProductFormValues, string> = {
 export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDrawerProps) => {
   const [values, setValues] = useState<ProductFormValues>(emptyProductForm);
   const [errors, setErrors] = useState<ProductFormErrors>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  // Raw error, turned into text at render time so it follows the language toggle.
+  const [formError, setFormError] = useState<unknown>(null);
+  const t = useT();
+  // Field errors are stored as English keys (or backend text) and translated when shown.
+  const err = (key?: string) => (key ? t(key) : undefined);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -59,12 +64,12 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
     try {
       const { product } = await api.createProduct(result.data.productCode, result.data.image);
       onSaved({ ...product, totalCut: 0, totalRejected: 0, packedReady: 0 });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setErrors({ productCode: err.message });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setErrors({ productCode: e.message });
         document.getElementById(FIELD_ID.productCode)?.focus();
       } else {
-        setFormError(errorMessage(err));
+        setFormError(e);
       }
       setSaving(false);
     }
@@ -74,15 +79,15 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
     <Drawer
       open={open}
       onClose={saving ? () => undefined : onClose}
-      title="Add product"
-      description="Register a product with its Product ID and a photo. The receiving date is set automatically."
+      title={t('Add product')}
+      description={t('Register a product with its Product ID and a photo. The receiving date is set automatically.')}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button variant="primary" type="submit" form="product-form" disabled={saving}>
-            {saving ? 'Uploading…' : 'Add product'}
+            {saving ? t('Uploading…') : t('Add product')}
           </Button>
         </>
       }
@@ -90,10 +95,10 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
       <form id="product-form" noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
         <Field
           id="product-code"
-          label="Product ID"
+          label={t('Product ID')}
           required
-          help="The ID this product keeps in every department, e.g. K-101."
-          error={errors.productCode}
+          help={t('The ID this product keeps in every department, e.g. K-101.')}
+          error={err(errors.productCode)}
         >
           <Input
             id="product-code"
@@ -102,14 +107,14 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
             aria-required="true"
             aria-describedby={describedBy('product-code', true, errors.productCode)}
             autoComplete="off"
-            placeholder="e.g. K-101"
+            placeholder={t('e.g. K-101')}
             className="uppercase placeholder:normal-case"
             maxLength={50}
             onChange={(e) => update('productCode', e.target.value.toUpperCase())}
           />
         </Field>
 
-        <Field id="product-image" label="Product photo" required error={errors.image}>
+        <Field id="product-image" label={t('Product photo')} required error={err(errors.image)}>
           <ImagePicker
             id="product-image"
             file={values.image}
@@ -119,9 +124,9 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
           />
         </Field>
 
-        {formError && (
+        {formError !== null && (
           <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
-            {formError}
+            {errorMessage(formError)}
           </p>
         )}
       </form>

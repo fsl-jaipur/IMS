@@ -1,0 +1,96 @@
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { NAV_SECTIONS } from '../../components/admin/nav-items';
+import { ITEMS, ROLE_HELP, ROLE_LABEL, STAGES } from '../constants';
+import { buildAlerts } from '../logic';
+import { HI } from './hi';
+import { translate, tn, type T } from './index';
+import { translateServerMessage } from './server-messages';
+
+const ROOT = join(__dirname, '..', '..');
+const DIRS = ['app', 'components', 'lib', 'hooks'];
+
+const sourceFiles = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return sourceFiles(path);
+    return /\.(ts|tsx)$/.test(name) && !name.endsWith('.test.ts') ? [path] : [];
+  });
+
+const files = DIRS.flatMap((d) => sourceFiles(join(ROOT, d))).filter(
+  (f) => !f.includes(`${join('app', 'login')}`) && !f.includes(join('lib', 'i18n')),
+);
+
+const LITERAL = String.raw`'((?:[^'\\]|\\.)*)'`;
+
+/** Every literal passed to t(), tNow(), tr() or tn() in the app. */
+const usedKeys = (): string[] => {
+  const keys = new Set<string>();
+  for (const f of files) {
+    const s = readFileSync(f, 'utf8');
+    for (const m of s.matchAll(new RegExp(String.raw`\b(?:t|tr|tNow)\(\s*` + LITERAL, 'g'))) keys.add(m[1]);
+    for (const m of s.matchAll(new RegExp(String.raw`\btn\(\s*\w+,\s*[^,]+?,\s*` + LITERAL + String.raw`,\s*` + LITERAL, 'gs'))) {
+      keys.add(m[1]);
+      keys.add(m[2]);
+    }
+  }
+  return [...keys].map((k) => k.replace(/\\'/g, "'")).filter((k) => /[A-Za-z]/.test(k));
+};
+
+const hiT: T = (key, vars) => translate('hi', key, vars);
+
+describe('Hindi dictionary', () => {
+  it('has Hindi for every string the app translates', () => {
+    const keys = usedKeys();
+    expect(keys.length).toBeGreaterThan(150);
+    expect(keys.filter((k) => !(k in HI))).toEqual([]);
+  });
+
+  it('has Hindi for menu, stage, item and role names that come from constants', () => {
+    const dynamic = [
+      ...NAV_SECTIONS.flatMap((s) => [s.title, ...s.items.map((i) => i.label)]),
+      ...STAGES.map((s) => s.name),
+      ...ITEMS,
+      ...Object.values(ROLE_LABEL),
+      ...Object.values(ROLE_HELP),
+      'Raw material',
+      'next department',
+    ];
+    expect(dynamic.filter((k) => !(k in HI))).toEqual([]);
+  });
+
+  it('keeps the same placeholders in every translation', () => {
+    const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
+    expect(Object.entries(HI).filter(([en, hi]) => ph(en) !== ph(hi))).toEqual([]);
+  });
+
+  it('writes every translation in Devanagari', () => {
+    expect(Object.entries(HI).filter(([, hi]) => !/[\u0900-\u097F]/.test(hi)).map(([en]) => en)).toEqual([]);
+  });
+
+  it('fills placeholders and picks singular or plural', () => {
+    expect(translate('en', '{n} pieces rejected', { n: 3 })).toBe('3 pieces rejected');
+    expect(tn(hiT, 1, '{n} piece cut', '{n} pieces cut')).toBe('1 पीस कटा');
+    expect(tn(hiT, 4, '{n} piece cut', '{n} pieces cut')).toBe('4 पीस कटे');
+  });
+
+  it('translates backend messages, including ones with numbers', () => {
+    expect(translateServerMessage('Wrong email or password.')).toBe('ईमेल या पासवर्ड गलत है।');
+    expect(translate('hi', 'Wrong email or password.')).toBe('ईमेल या पासवर्ड गलत है।');
+    expect(translateServerMessage('Some unknown text')).toBe('Some unknown text');
+  });
+
+  it('builds dashboard alerts in Hindi', () => {
+    const [a] = buildAlerts(
+      {
+        inTransit: [{ productCode: 'K-1', fromStage: 'Cutting', toStage: 'Stitching', item: 'Top', size: 'M', pieces: 2 }],
+        recentRejections: [],
+        bundles: [],
+      },
+      hiT,
+    );
+    expect(a.title).toBe('2 पीस सिलाई ने अभी नहीं लिए');
+    expect(a.detail).toBe('K-1 · टॉप M · कटिंग ने भेजा');
+  });
+});

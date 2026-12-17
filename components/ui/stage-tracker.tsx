@@ -1,6 +1,7 @@
 import { STAGES } from '@/lib/constants';
 import { cn } from '@/lib/cn';
 import { stageLabel } from '@/lib/logic';
+import { useT } from '@/lib/i18n';
 
 /**
  * Four segments, one per department (Cutting → Stitching → Hand Job → Finishing).
@@ -8,7 +9,11 @@ import { stageLabel } from '@/lib/logic';
  * Always shown next to a Badge naming the stage.
  */
 export const StageTracker = ({ stage, className }: { stage: number; className?: string }) => {
-  const label = stage < 0 ? 'Not started' : `Stage ${stage + 1} of ${STAGES.length}: ${stageLabel(stage)}`;
+  const t = useT();
+  const label =
+    stage < 0
+      ? t('Not started')
+      : t('Stage {n} of {total}: {name}', { n: stage + 1, total: STAGES.length, name: stageLabel(stage, t) });
 
   return (
     <span role="img" aria-label={label} className={cn('flex w-24 items-center gap-0.5', className)}>

@@ -29,6 +29,9 @@ export const LoginForm = () => {
 
   useEffect(() => {
     void hydrateAuth();
+    // The login page is always English, whatever language was chosen inside the app.
+    document.documentElement.lang = 'en-IN';
+    document.documentElement.classList.remove('lang-hi');
   }, []);
 
   // Already logged in: go straight in.
@@ -49,7 +52,7 @@ export const LoginForm = () => {
       // Saving the session triggers the redirect effect above, which sends the user on.
       setSession(newToken, { ...newUser, userId: Number(newUser.userId) });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(errorMessage(err, 'en')); // the login page is always English
       setBusy(false);
     }
   };

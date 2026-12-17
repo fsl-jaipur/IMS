@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './icon-button';
+import { useT } from '@/lib/i18n';
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -23,6 +24,7 @@ interface DrawerProps {
  * moves to the first field, stays inside while open and returns afterwards.
  */
 export const Drawer = ({ open, onClose, title, description, children, footer }: DrawerProps) => {
+  const t = useT();
   const [mounted, setMounted] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -98,7 +100,7 @@ export const Drawer = ({ open, onClose, title, description, children, footer }: 
               </p>
             )}
           </div>
-          <IconButton label="Close" onClick={onClose}>
+          <IconButton label={t('Close')} onClick={onClose}>
             <X size={18} strokeWidth={1.8} />
           </IconButton>
         </header>

@@ -42,6 +42,25 @@ endpoints for them already exist (see the backend's Swagger page at `/api/docs`)
 
 Department managers who open `/` are sent to `/products`; pages they cannot use say so.
 
+## Language (English / हिंदी)
+
+- The login page is always English: no Hindi text, and the Hindi font is never loaded there.
+- After logging in, every role sees an **English | हिंदी** switch in the top-right corner of the top bar.
+- The choice applies to the whole app (menus, headings, tables, buttons, forms, validation, toasts,
+  backend error messages, the tab title) and is kept in this browser (`localStorage` key `ems-language-v1`)
+  across pages, refreshes, logouts and different logins. Only the switch changes it.
+- Data people type in (Product IDs, names, emails, rejection reasons) and sizes (M, ML, XL, XXL) are shown as entered.
+
+How it works:
+
+- `lib/i18n/hi.ts` – Hindi for every UI string, keyed by the English text.
+- `lib/i18n/index.ts` – `useT()` in components (`t('Add product')`, `t('{n} open', { n })`), `tn()` for singular/plural.
+- `lib/i18n/server-messages.ts` – Hindi for the backend's messages; unknown messages are shown as sent.
+- `lib/i18n/i18n.test.ts` – fails if any `t('…')` text in the code has no Hindi entry.
+
+To add a screen: write the English text inside `t('…')`, add the same text with its Hindi to `lib/i18n/hi.ts`,
+and run `npm test`.
+
 ## How it talks to the backend
 
 - `lib/api.ts` – every API call; adds the login token, turns errors into the backend's plain-language message.
@@ -67,6 +86,7 @@ lib/
   constants.ts        items, sizes, stages, roles, API URL
   logic.ts            stage, alert and role rules
   logic.test.ts       tests for the rules
+  i18n/               English / Hindi switch and the Hindi text
 ```
 
 ## Stack
