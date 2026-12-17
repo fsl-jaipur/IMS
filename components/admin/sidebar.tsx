@@ -3,6 +3,8 @@
 import { LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useAuthStore } from '@/lib/auth-store';
 import { ROLE_LABEL } from '@/lib/constants';
@@ -20,9 +22,18 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
   const logout = useAuthStore((s) => s.logout);
   const t = useT();
 
-  const handleLogout = () => {
-    logout(true);
-    router.replace('/login');
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await api.logout(); // clears the httpOnly login cookie
+    } catch {
+      /* offline or already expired: still sign out of this screen */
+    } finally {
+      logout(true);
+      router.replace('/login');
+    }
   };
 
   return (
@@ -80,9 +91,10 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
         <button
           type="button"
           onClick={handleLogout}
+          disabled={loggingOut}
           aria-label={t('Log out')}
           title={t('Log out')}
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-white"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-sidebar-muted transition-colors hover:bg-sidebar-active hover:text-white disabled:opacity-50"
         >
           <LogOut aria-hidden size={16} strokeWidth={1.8} />
         </button>

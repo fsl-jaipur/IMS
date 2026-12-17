@@ -44,9 +44,8 @@ type Body = Record<string, unknown> | FormData;
 const normalizeUser = (u: User): User => ({ ...u, userId: Number(u.userId) });
 
 async function request<T>(method: string, path: string, body?: Body): Promise<T> {
-  const token = useAuthStore.getState().token;
+  const loggedIn = Boolean(useAuthStore.getState().user);
   const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
   if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
   let res: Response;
@@ -54,6 +53,8 @@ async function request<T>(method: string, path: string, body?: Body): Promise<T>
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers,
+      // Sends the backend's httpOnly login cookie (and lets the login response set it).
+      credentials: 'include',
       body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
     });
   } catch {
@@ -63,7 +64,7 @@ async function request<T>(method: string, path: string, body?: Body): Promise<T>
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     // Expired or invalid login: clear it, the app shell sends the user to /login.
-    if (res.status === 401 && token) useAuthStore.getState().logout();
+    if (res.status === 401 && loggedIn) useAuthStore.getState().logout();
     throw new ApiError(res.status, data.error ?? `Request failed (${res.status}).`, data.details);
   }
   return data as T;
@@ -77,50 +78,52 @@ const enc = encodeURIComponent;
 
 export const api = {
   /* auth */
-  login: (email: string, password: string) =>
-    post<{ token: string; user: AuthUser }>('/api/auth/login', { email, password }),
+  /** The backend sets the login cookie; the body's token is not kept anywhere. */
+  login: async (email: string, password: string) => {
+    const r = await post<{ user: AuthUser }>('/auth/login', { email, password });
+    return { ...r.user, userId: Number(r.user.userId) };
+  },
+  /** Clears the login cookie on the backend. */
+  logout: () => post<unknown>('/auth/logout'),
   me: async () => {
-    const r = await get<{ user: AuthUser }>('/api/auth/me');
+    const r = await get<{ user: AuthUser }>('/auth/me');
     return { ...r.user, userId: Number(r.user.userId) };
   },
 
   /* products */
   listProducts: (search?: string) =>
     get<{ total: number; products: ProductSummary[] }>(
-      `/api/products?pageSize=100${search ? `&search=${enc(search)}` : ''}`,
+      `/products?pageSize=100${search ? `&search=${enc(search)}` : ''}`,
     ),
-  getProduct: (productCode: string) => get<ProductDetail>(`/api/products/${enc(productCode)}`),
+  getProduct: (productCode: string) => get<ProductDetail>(`/products/${enc(productCode)}`),
   createProduct: (productCode: string, image: File) => {
     const form = new FormData();
     form.append('productCode', productCode);
     form.append('image', image);
-    return post<{ product: ProductSummary }>('/api/products', form);
+    return post<{ product: ProductSummary }>('/products', form);
   },
   replaceProductImage: (productCode: string, image: File) => {
     const form = new FormData();
     form.append('image', image);
-    return put<{ productCode: string; imageUrl: string }>(`/api/products/${enc(productCode)}/image`, form);
+    return put<{ productCode: string; imageUrl: string }>(`/products/${enc(productCode)}/image`, form);
   },
 
   /* users (Managers screen) */
   listUsers: async () => {
-    const r = await get<{ users: User[] }>('/api/users');
+    const r = await get<{ users: User[] }>('/users');
     return r.users.map(normalizeUser);
   },
   createUser: async (body: { fullName: string; email: string; phone?: string; password: string; role: Role }) =>
-    normalizeUser((await post<{ user: User }>('/api/users', body)).user),
+    normalizeUser((await post<{ user: User }>('/users', body)).user),
   updateUser: async (
     id: number,
     body: Partial<{ fullName: string; phone: string; password: string; role: Role; isActive: boolean }>,
-  ) => normalizeUser((await patch<{ user: User }>(`/api/users/${id}`, body)).user),
+  ) => normalizeUser((await patch<{ user: User }>(`/users/${id}`, body)).user),
 
   /* dashboard */
   overview: (productCode?: string | null) =>
-    get<Overview>(`/api/dashboard/overview${productCode ? `?productCode=${enc(productCode)}` : ''}`),
+    get<Overview>(`/dashboard/overview${productCode ? `?productCode=${enc(productCode)}` : ''}`),
 };
 
-/** URL of the live-update stream (EventSource cannot send headers, so the token goes in the query). */
-export const liveStreamUrl = (): string | null => {
-  const token = useAuthStore.getState().token;
-  return token ? `${API_URL}/api/dashboard/stream?token=${enc(token)}` : null;
-};
+/** URL of the live-update stream. Open it with `withCredentials: true` so the login cookie is sent. */
+export const LIVE_STREAM_URL = `${API_URL}/dashboard/stream`;

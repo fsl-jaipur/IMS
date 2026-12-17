@@ -18,7 +18,6 @@ const target = (role: Parameters<typeof homeFor>[0]): string => {
 export const LoginForm = () => {
   const router = useRouter();
   const hydrated = useAuthStore((s) => s.hydrated);
-  const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const setSession = useAuthStore((s) => s.setSession);
 
@@ -36,8 +35,8 @@ export const LoginForm = () => {
 
   // Already logged in: go straight in.
   useEffect(() => {
-    if (hydrated && token && user) router.replace(target(user.role));
-  }, [hydrated, token, user, router]);
+    if (hydrated && user) router.replace(target(user.role));
+  }, [hydrated, user, router]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -48,9 +47,10 @@ export const LoginForm = () => {
     setBusy(true);
     setError(null);
     try {
-      const { token: newToken, user: newUser } = await api.login(email.trim(), password);
+      // The backend sets the httpOnly login cookie; only the user's name and role are kept here.
+      const newUser = await api.login(email.trim(), password);
       // Saving the session triggers the redirect effect above, which sends the user on.
-      setSession(newToken, { ...newUser, userId: Number(newUser.userId) });
+      setSession(newUser);
     } catch (err) {
       setError(errorMessage(err, 'en')); // the login page is always English
       setBusy(false);

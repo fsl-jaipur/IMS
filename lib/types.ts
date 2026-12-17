@@ -1,4 +1,4 @@
-/* Shapes returned by the EMS backend (see /api/docs on the backend). */
+/* Shapes returned by the EMS backend (see /docs on the backend). */
 
 export type Item = 'Top' | 'Bottom' | 'Dupatta';
 export type Size = 'M' | 'ML' | 'XL' | 'XXL';
@@ -29,7 +29,7 @@ export interface User {
   createdAt: string;
 }
 
-/** Row of GET /api/products */
+/** Row of GET /products */
 export interface ProductSummary {
   productId: number;
   productCode: string;
@@ -68,7 +68,7 @@ export interface StageRow {
   packedReady: number;
 }
 
-/** GET /api/products/:productCode */
+/** GET /products/:productCode */
 export interface ProductDetail {
   product: { productId: number; productCode: string; imageUrl: string | null; receivedAt: string };
   rawMaterials: Bundle[];
@@ -138,7 +138,7 @@ export interface OverviewBundle extends Omit<Bundle, 'rejectionReason'> {
   productCode: string;
 }
 
-/** GET /api/dashboard/overview */
+/** GET /dashboard/overview */
 export interface Overview {
   generatedAt: string;
   productCode: string | null;

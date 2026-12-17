@@ -13,7 +13,7 @@ export default function DepartmentsPage() {
         'Hand Job: receive, assign, record finished pieces, send to Finishing',
         'Finishing: receive, mark finished and packed, record rejections',
       ]}
-      endpoints={['/api/production/{productCode}/…']}
+      endpoints={['/production/{productCode}/…']}
     />
   );
 }

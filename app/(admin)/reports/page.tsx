@@ -11,7 +11,7 @@ export default function ReportsPage() {
         'Every rejection with its reason, worker and who recorded it',
         'Full history of one product: who did what, when, and how many',
       ]}
-      endpoints={['GET /api/dashboard/rejections', 'GET /api/production/{productCode}/history']}
+      endpoints={['GET /dashboard/rejections', 'GET /production/{productCode}/history']}
     />
   );
 }

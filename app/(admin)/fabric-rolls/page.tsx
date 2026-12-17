@@ -12,7 +12,7 @@ export default function RawMaterialPage() {
         'A second delivery adds to the meters already received',
         'Meters used in cutting and meters left, per bundle',
       ]}
-      endpoints={['POST /api/products/{productCode}/raw-materials']}
+      endpoints={['POST /products/{productCode}/raw-materials']}
     />
   );
 }

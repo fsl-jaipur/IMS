@@ -19,7 +19,7 @@ import { Sidebar } from './sidebar';
  */
 export const AppShell = ({ children }: { children: ReactNode }) => {
   const hydrated = useAuthStore((s) => s.hydrated);
-  const token = useAuthStore((s) => s.token);
+  const loggedIn = useAuthStore((s) => Boolean(s.user));
   const signedOut = useAuthStore((s) => s.signedOut);
   const setUser = useAuthStore((s) => s.setUser);
   const langReady = useLanguageStore((s) => s.hydrated);
@@ -50,22 +50,22 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
   // Not logged in or the session expired: go to the login page, then come back here.
   // After Log out on purpose, the next login starts at that person's home screen instead.
   useEffect(() => {
-    if (hydrated && !token) {
+    if (hydrated && !loggedIn) {
       const next = !signedOut && pathname && pathname !== '/' ? `?next=${encodeURIComponent(pathname)}` : '';
       router.replace(`/login${next}`);
     }
-  }, [hydrated, token, signedOut, pathname, router]);
+  }, [hydrated, loggedIn, signedOut, pathname, router]);
 
   // Refresh the user's name and role from the server once per session (an admin may have changed them).
   useEffect(() => {
-    if (!hydrated || !token) return;
+    if (!hydrated || !loggedIn) return;
     api
       .me()
       .then(setUser)
       .catch(() => {
         /* a 401 already logs out; a network error keeps the saved user */
       });
-  }, [hydrated, token, setUser]);
+  }, [hydrated, loggedIn, setUser]);
 
   useEffect(() => setMenuOpen(false), [pathname]);
 
@@ -76,7 +76,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
 
-  const ready = hydrated && langReady && Boolean(token);
+  const ready = hydrated && langReady && loggedIn;
 
   return (
     <div className="min-h-screen">

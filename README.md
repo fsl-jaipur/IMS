@@ -18,7 +18,12 @@ npm run dev
 Open http://localhost:3000 and log in with a backend login (create the first one with
 `npm run create-admin` in the backend). Needs Node 18.17+.
 
-The backend's `CORS_ORIGIN` must include this app's URL (`http://localhost:3000` by default).
+The login lives in the backend's httpOnly cookie (`ems_token`); the app never sees or stores the token.
+The browser only ever calls this app's own `/api/*`, which `next.config.mjs` forwards to `NEXT_PUBLIC_API_URL`.
+So the cookie belongs to this app, `SameSite=Lax` works even with the backend on another site (e.g. Render),
+and no CORS setup is needed. The backend must set the cookie without a `Domain` attribute.
+Only the user's name and role are kept in `localStorage` (key `ems-auth-v1`) so screens show straight away
+after a refresh.
 
 | Command         | Purpose                  |
 | --------------- | ------------------------ |
@@ -38,7 +43,7 @@ The backend's `CORS_ORIGIN` must include this app's URL (`http://localhost:3000`
 | `/managers`  | Admin                       | Create logins (name, email, mobile, role, password), change roles, reset passwords, remove (deactivate) with Undo, give access again. |
 
 Raw material, Departments and Reports are "Coming next" placeholders. The backend
-endpoints for them already exist (see the backend's Swagger page at `/api/docs`).
+endpoints for them already exist (see the backend's Swagger page at `/docs`).
 
 Department managers who open `/` are sent to `/products`; pages they cannot use say so.
 
@@ -63,10 +68,10 @@ and run `npm test`.
 
 ## How it talks to the backend
 
-- `lib/api.ts` – every API call; adds the login token, turns errors into the backend's plain-language message.
+- `lib.ts` – every API call; adds the login token, turns errors into the backend's plain-language message.
 - `lib/auth-store.ts` – the login token and user, saved in `localStorage`. An expired token sends you back to `/login` and returns you to the same page afterwards.
 - `hooks/use-api-data.ts` – loads data for a screen, with loading and error states.
-- `hooks/use-live-updates.ts` – listens to `/api/dashboard/stream` and reloads the dashboard after each saved entry.
+- `hooks/use-live-updates.ts` – listens to `/dashboard/stream` and reloads the dashboard after each saved entry.
 
 ## Folder map
 

@@ -1,7 +1,10 @@
 import type { Item, Role, Size, StageCode } from './types';
 
-/** Backend base URL. Set NEXT_PUBLIC_API_URL in .env.local; defaults to the local backend. */
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000').replace(/\/$/, '');
+/**
+ * Base path for API calls. Requests stay on this app's own origin and next.config.mjs forwards them
+ * to the backend (NEXT_PUBLIC_API_URL), so the backend's login cookie is first-party.
+ */
+export const API_URL = '/api';
 
 export const ITEMS: Item[] = ['Top', 'Bottom', 'Dupatta'];
 export const SIZES: Size[] = ['M', 'ML', 'XL', 'XXL'];

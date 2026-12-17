@@ -48,6 +48,8 @@ const config: Config = {
       fontFamily: {
         // --font-hindi points at the Devanagari font only while Hindi is on (see globals.css).
         sans: ['var(--font-inter)', 'var(--font-hindi)', 'system-ui', 'sans-serif'],
+        // Always Devanagari, e.g. the हिंदी label in the language toggle while the app is in English.
+        devanagari: ['var(--font-devanagari)', 'system-ui', 'sans-serif'],
       },
       fontSize: {
         display: ['28px', { lineHeight: '34px', fontWeight: '600', letterSpacing: '-0.02em' }],

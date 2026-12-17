@@ -29,10 +29,10 @@ export const LanguageToggle = () => {
               lang={o.htmlLang}
               aria-pressed={active}
               onClick={() => setLang(o.lang)}
-              // The Hindi label always uses the Devanagari font, even while the app is in English.
-              style={o.lang === 'hi' ? { fontFamily: 'var(--font-devanagari), system-ui, sans-serif' } : undefined}
               className={cn(
                 'h-7 rounded-sm px-3 text-label transition-colors',
+                // The Hindi label always uses the Devanagari font, even while the app is in English.
+                o.lang === 'hi' && 'font-devanagari',
                 active ? 'bg-brand text-white shadow-card' : 'text-ink-muted hover:text-ink',
               )}
             >
