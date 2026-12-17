@@ -4,9 +4,14 @@ import { serverMessage, translate, type Lang } from './i18n';
 import { currentLang } from './i18n/current-lang';
 import type {
   AuthUser,
+  Bundle,
+  CuttingEntry,
+  HistoryEntry,
   Overview,
   ProductDetail,
   ProductSummary,
+  QtyEntry,
+  ReceiveBundle,
   Role,
   User,
 } from './types';
@@ -43,9 +48,9 @@ type Body = Record<string, unknown> | FormData;
 /** SQL Server BIGINT ids arrive as strings; the app compares them as numbers. */
 const normalizeUser = (u: User): User => ({ ...u, userId: Number(u.userId) });
 
-async function request<T>(method: string, path: string, body?: Body): Promise<T> {
+async function request<T>(method: string, path: string, body?: Body, extraHeaders?: Record<string, string>): Promise<T> {
   const loggedIn = Boolean(useAuthStore.getState().user);
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...extraHeaders };
   if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
 
   let res: Response;
@@ -71,7 +76,7 @@ async function request<T>(method: string, path: string, body?: Body): Promise<T>
 }
 
 const get = <T>(path: string) => request<T>('GET', path);
-const post = <T>(path: string, body?: Body) => request<T>('POST', path, body);
+const post = <T>(path: string, body?: Body, headers?: Record<string, string>) => request<T>('POST', path, body, headers);
 const patch = <T>(path: string, body: Body) => request<T>('PATCH', path, body);
 const put = <T>(path: string, body: Body) => request<T>('PUT', path, body);
 const enc = encodeURIComponent;
@@ -106,6 +111,32 @@ export const api = {
     const form = new FormData();
     form.append('image', image);
     return put<{ productCode: string; imageUrl: string }>(`/products/${enc(productCode)}/image`, form);
+  },
+
+  /* raw material (fabric bundles) */
+  listRawMaterials: (productCode: string) =>
+    get<{ productCode: string; rawMaterials: Bundle[] }>(`/products/${enc(productCode)}/raw-materials`),
+  /**
+   * Receive up to three bundles in one request. A bundle already received is added to.
+   * `requestKey` makes a retried save (double click, flaky network) count only once.
+   */
+  receiveRawMaterials: (productCode: string, bundles: ReceiveBundle[], requestKey: string) =>
+    post<{ productCode: string; rawMaterials: Bundle[] }>(
+      `/products/${enc(productCode)}/raw-materials`,
+      { bundles },
+      { 'Idempotency-Key': requestKey },
+    ),
+
+  /* departments */
+  /** Pieces cut (and rejected, with a reason) per item + size, with the fabric used. */
+  recordCutting: (productCode: string, entries: CuttingEntry[], requestKey: string) =>
+    post<unknown>(`/production/${enc(productCode)}/cutting`, { entries }, { 'Idempotency-Key': requestKey }),
+  /** Send finished pieces to the next department (stage path: cutting | stitching | hand-job). */
+  transferPieces: (productCode: string, stagePath: string, entries: QtyEntry[], requestKey: string) =>
+    post<unknown>(`/production/${enc(productCode)}/${stagePath}/transfer`, { entries }, { 'Idempotency-Key': requestKey }),
+  history: async (productCode: string, limit = 200) => {
+    const r = await get<{ history: HistoryEntry[] }>(`/production/${enc(productCode)}/history?limit=${limit}`);
+    return r.history.map((h) => ({ ...h, id: Number(h.id) }));
   },
 
   /* users (Managers screen) */

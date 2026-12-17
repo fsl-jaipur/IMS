@@ -8,7 +8,7 @@ const dateLocale = () => (currentLang() === 'hi' ? 'hi-IN' : 'en-GB');
 export const formatNumber = (value: number): string => value.toLocaleString(LOCALE);
 
 export const formatMeters = (value: number): string =>
-  `${value.toLocaleString(LOCALE, { maximumFractionDigits: 1 })} ${currentLang() === 'hi' ? 'मी' : 'm'}`;
+  `${value.toLocaleString(LOCALE, { maximumFractionDigits: 2 })} ${currentLang() === 'hi' ? 'मी' : 'm'}`;
 
 /** "9829041122" → "98290 41122". Leaves anything that is not 10 digits as it is. */
 export const formatPhone = (phone: string): string => {
@@ -24,6 +24,10 @@ const parseIsoDate = (iso: string): Date => {
 /** "2026-12-16" → "16 Dec". */
 export const formatShortDate = (iso: string): string =>
   parseIsoDate(iso).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' });
+
+/** "16 Dec, 14:05" in the chosen language, for entries in a log. */
+export const formatDateTime = (iso: string): string =>
+  new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 
 /** "Wednesday, 16 December 2026". */
 export const formatLongDate = (date: Date): string =>

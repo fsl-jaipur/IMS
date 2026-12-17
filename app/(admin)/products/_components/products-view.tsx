@@ -69,7 +69,7 @@ export const ProductsView = () => {
     setProducts((list) => [product, ...list]);
     clearFilters();
     setAddOpen((d) => ({ ...d, open: false }));
-    toast(tNow('{code} added', { code: product.productCode }));
+    toast(() => tNow('{code} added', { code: product.productCode }));
     flash(product.productCode);
   };
 

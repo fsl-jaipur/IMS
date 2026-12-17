@@ -1,18 +1,13 @@
-import { ComingNext } from '@/components/admin/coming-next';
+import { RequireRole } from '@/components/admin/require-role';
+import { DASHBOARD_ROLES } from '@/lib/constants';
+import { RawMaterialView } from './_components/raw-material-view';
 
 // The tab title is set by PageHeader, in the chosen language.
 
 export default function RawMaterialPage() {
   return (
-    <ComingNext
-      title="Raw material"
-      summary="Receive each product's fabric as three bundles: Top, Bottom and Dupatta."
-      points={[
-        'Meters received per bundle, with rejected meters and a reason',
-        'A second delivery adds to the meters already received',
-        'Meters used in cutting and meters left, per bundle',
-      ]}
-      endpoints={['POST /products/{productCode}/raw-materials']}
-    />
+    <RequireRole roles={DASHBOARD_ROLES} title="Raw material">
+      <RawMaterialView />
+    </RequireRole>
   );
 }

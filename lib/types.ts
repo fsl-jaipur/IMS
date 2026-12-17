@@ -51,6 +51,15 @@ export interface Bundle {
   receivedAt: string;
 }
 
+/** One bundle in POST /products/:productCode/raw-materials */
+export interface ReceiveBundle {
+  item: Item;
+  meters: number;
+  rejectedMeters?: number;
+  reason?: string;
+  bundleNumber?: string;
+}
+
 /** Numbers for one product + department + item + size */
 export interface StageRow {
   stage: StageCode;
@@ -66,6 +75,40 @@ export interface StageRow {
   notYetDone: number;
   doneNotSent: number;
   packedReady: number;
+  /** Fabric used by this entry (Cutting only). */
+  materialUsedMeters?: number | null;
+}
+
+/** One line of POST /production/:productCode/cutting */
+export interface CuttingEntry {
+  item: Item;
+  size: Size;
+  cutQty: number;
+  rejectedQty: number;
+  reason?: string;
+  materialUsedMeters?: number;
+}
+
+/** One line of POST /production/:productCode/:stage/transfer (and receive / complete) */
+export interface QtyEntry {
+  item: Item;
+  size: Size;
+  qty: number;
+}
+
+/** One row of GET /production/:productCode/history */
+export interface HistoryEntry {
+  id: number;
+  action: string;
+  stage: string;
+  item: Item | null;
+  size: Size | null;
+  qty: number | null;
+  meters: number | null;
+  reason: string | null;
+  worker: string | null;
+  by: string;
+  at: string;
 }
 
 /** GET /products/:productCode */

@@ -61,10 +61,10 @@ const Managers = () => {
   const handleSaved = (user: User, isNew: boolean) => {
     if (isNew) {
       setManagers((list) => [...list, user]);
-      toast(tNow('{name} added · they can log in now', { name: user.fullName }));
+      toast(() => tNow('{name} added · they can log in now', { name: user.fullName }));
     } else {
       replace(user);
-      toast(tNow('{name} updated', { name: user.fullName }));
+      toast(() => tNow('{name} updated', { name: user.fullName }));
     }
     closeDrawer();
     flash(user.userId);
@@ -82,7 +82,7 @@ const Managers = () => {
       replace(user);
       return user;
     } catch (err) {
-      toast(errorMessage(err));
+      toast(() => errorMessage(err));
       return null;
     } finally {
       setBusyId(null);
@@ -94,10 +94,10 @@ const Managers = () => {
     const removed = await setActive(m, false);
     focusById(removeButtonId(m.userId));
     if (!removed) return;
-    toast(tNow('{name} removed', { name: m.fullName }), {
+    toast(() => tNow('{name} removed', { name: m.fullName }), {
       duration: UNDO_TOAST_MS,
       action: {
-        label: tNow('Undo'),
+        label: () => tNow('Undo'),
         onClick: async () => {
           if (await setActive(removed, true)) flash(removed.userId);
         },
@@ -107,7 +107,7 @@ const Managers = () => {
 
   const reactivate = async (m: User) => {
     if (await setActive(m, true)) {
-      toast(tNow('{name} can log in again', { name: m.fullName }));
+      toast(() => tNow('{name} can log in again', { name: m.fullName }));
       flash(m.userId);
     }
   };

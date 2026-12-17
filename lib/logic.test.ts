@@ -65,7 +65,8 @@ describe('roles', () => {
   it('sends admins to the dashboard and department managers to products', () => {
     expect(homeFor('ADMIN')).toBe('/');
     expect(homeFor('ACCOUNT_MANAGER')).toBe('/');
-    expect(homeFor('CUTTING_MANAGER')).toBe('/products');
+    expect(homeFor('CUTTING_MANAGER')).toBe('/production-orders');
+    expect(homeFor(undefined)).toBe('/products');
   });
 
   it('lists departments without an active manager', () => {

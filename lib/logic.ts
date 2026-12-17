@@ -84,7 +84,9 @@ export const buildAlerts = (
 export const canSeeDashboard = (role: Role | undefined): boolean => !!role && DASHBOARD_ROLES.includes(role);
 
 /** Home page for a role: the dashboard for admins and account managers, products for everyone else. */
-export const homeFor = (role: Role | undefined): string => (canSeeDashboard(role) ? '/' : '/products');
+/** First screen after login: the dashboard, a department manager's own department, else Products. */
+export const homeFor = (role: Role | undefined): string =>
+  canSeeDashboard(role) ? '/' : role && ROLE_STAGE[role] ? '/production-orders' : '/products';
 
 /** Departments with no active manager login (an admin does not count). */
 export const uncoveredStages = (users: User[]): StageCode[] => {

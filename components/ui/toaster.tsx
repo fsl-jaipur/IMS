@@ -1,10 +1,13 @@
 'use client';
 
 import { useEffect } from 'react';
-import { useToastStore, type Toast } from '@/lib/toast-store';
+import { useLang } from '@/lib/i18n';
+import { toastText, useToastStore, type Toast } from '@/lib/toast-store';
 
 const ToastItem = ({ toast }: { toast: Toast }) => {
   const dismiss = useToastStore((s) => s.dismiss);
+  // Re-render on the language switch so the message follows it.
+  useLang();
 
   useEffect(() => {
     const timer = setTimeout(() => dismiss(toast.id), toast.duration);
@@ -13,7 +16,7 @@ const ToastItem = ({ toast }: { toast: Toast }) => {
 
   return (
     <div className="on-dark flex animate-toast-in items-center gap-4 rounded-md bg-toast px-4 py-3 text-body text-white shadow-overlay">
-      <span>{toast.message}</span>
+      <span>{toastText(toast.message)}</span>
       {toast.action && (
         <button
           type="button"
@@ -23,7 +26,7 @@ const ToastItem = ({ toast }: { toast: Toast }) => {
             dismiss(toast.id);
           }}
         >
-          {toast.action.label}
+          {toastText(toast.action.label)}
         </button>
       )}
     </div>

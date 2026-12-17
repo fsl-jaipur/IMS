@@ -2,6 +2,13 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { NAV_SECTIONS } from '../../components/admin/nav-items';
+import { FABRIC_STATUSES } from '../fabric';
+
+const NEXT_POINTS_FOR_TEST = {
+  STITCHING: 'Stitching: receive, assign to tailors, record their finished pieces, send to Hand Job',
+  HAND_JOB: 'Hand Job: receive, assign, record finished pieces, send to Finishing',
+  FINISHING: 'Finishing: receive, mark finished and packed, record rejections',
+};
 import { ITEMS, ROLE_HELP, ROLE_LABEL, STAGES } from '../constants';
 import { buildAlerts } from '../logic';
 import { HI } from './hi';
@@ -56,6 +63,17 @@ describe('Hindi dictionary', () => {
       ...Object.values(ROLE_HELP),
       'Raw material',
       'next department',
+      ...FABRIC_STATUSES,
+      'Running low',
+      // Form messages in lib/fabric.ts, shown through t().
+      ...[...readFileSync(join(ROOT, 'lib', 'fabric.ts'), 'utf8').matchAll(/= '([A-Z][^']+)'/g)].map((m) => m[1]),
+      // Rule messages in lib/cutting.ts, shown through t().
+      ...[...readFileSync(join(ROOT, 'lib', 'cutting.ts'), 'utf8').matchAll(/msg\('([^']+)'/g)].map((m) => m[1]),
+      // Labels used through a lookup table.
+      'Cut',
+      'Rejected',
+      'Sent to Stitching',
+      ...Object.values(NEXT_POINTS_FOR_TEST),
     ];
     expect(dynamic.filter((k) => !(k in HI))).toEqual([]);
   });

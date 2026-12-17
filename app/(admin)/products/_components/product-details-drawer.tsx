@@ -35,7 +35,7 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
     if (!file || !productCode) return;
     const check = imageSchema.safeParse(file);
     if (!check.success) {
-      toast(tNow(check.error.issues[0].message));
+      toast(() => tNow(check.error.issues[0].message));
       return;
     }
     setUploading(true);
@@ -43,9 +43,9 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
       const r = await api.replaceProductImage(productCode, file);
       onImageChanged(productCode, r.imageUrl);
       await reload();
-      toast(tNow('Photo updated'));
+      toast(() => tNow('Photo updated'));
     } catch (err) {
-      toast(errorMessage(err));
+      toast(() => errorMessage(err));
     } finally {
       setUploading(false);
     }

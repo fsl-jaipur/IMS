@@ -40,12 +40,14 @@ after a refresh.
 | `/login`     | everyone                    | Log in with email and password. |
 | `/`          | Admin, Account manager      | Live dashboard: fabric left, pieces cut by size, pieces in each department, tailors' assigned / done / open pieces, packed & ready, rejections with reasons, pieces sent but not yet received. Pick a product to follow just that one. Updates by itself when any department saves an entry. |
 | `/products`  | everyone (add: Admin, Account manager) | List and search products. Add a product with its Product ID and a photo (uploaded to Cloudinary by the backend). Open a product to see its fabric bundles and each department's numbers per item and size; replace its photo. |
+| `/fabric-rolls` | Admin, Account manager   | Raw material: fabric received, used in cutting and left, per product and per bundle (Top, Bottom, Dupatta), with "Running low" flags. **Receive fabric** records a delivery for one product: meters per bundle and a bundle number (rejections are recorded later, as pieces, in the departments). A second delivery of the same bundle adds to it. Updates by itself when Cutting uses fabric. |
+| `/production-orders` | everyone (record: Admin, Cutting manager) | Departments. **Cutting** (done): pick a product, see fabric left per bundle and pieces cut / rejected / sent / ready per item and size. **Record cutting** saves good pieces per size, fabric used, and rejected pieces with a reason (one save = one cutting session). **Send to Stitching** sends ready pieces, never more than are ready. Recent cutting entries are listed. Stitching, Hand Job and Finishing tabs are "coming next". Department managers land here after logging in, on their own department. |
 | `/managers`  | Admin                       | Create logins (name, email, mobile, role, password), change roles, reset passwords, remove (deactivate) with Undo, give access again. |
 
-Raw material, Departments and Reports are "Coming next" placeholders. The backend
+The Stitching, Hand Job and Finishing tabs and Reports are "Coming next" placeholders. The backend
 endpoints for them already exist (see the backend's Swagger page at `/docs`).
 
-Department managers who open `/` are sent to `/products`; pages they cannot use say so.
+Department managers who open `/` are sent to `/production-orders`; pages they cannot use say so.
 
 ## Language (English / हिंदी)
 

@@ -22,7 +22,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
   {
     title: 'Factory',
     items: [
-      { href: '/fabric-rolls', label: 'Raw material', icon: Layers },
+      { href: '/fabric-rolls', label: 'Raw material', icon: Layers, roles: DASHBOARD_ROLES },
       { href: '/production-orders', label: 'Departments', icon: ClipboardList },
       { href: '/reports', label: 'Reports', icon: ChartColumn },
     ],
