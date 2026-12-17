@@ -1,14 +1,21 @@
 import type { Metadata } from 'next';
-import { Inter, Noto_Sans_Devanagari } from 'next/font/google';
+import localFont from 'next/font/local';
 import type { ReactNode } from 'react';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'], variable: '--font-inter', display: 'swap' });
+// Fonts are self-hosted from app/fonts (variable woff2 files from Google Fonts) so the build
+// never depends on fetching Google Fonts, which intermittently broke Vercel builds.
+const inter = localFont({
+  src: './fonts/inter-latin-var.woff2',
+  weight: '100 900',
+  variable: '--font-inter',
+  display: 'swap',
+});
 
 // Used only while the app is in Hindi. preload: false so it is never fetched for English pages or the login page.
-const devanagari = Noto_Sans_Devanagari({
-  subsets: ['devanagari'],
-  weight: ['400', '500', '600'],
+const devanagari = localFont({
+  src: './fonts/noto-sans-devanagari-var.woff2',
+  weight: '400 600',
   variable: '--font-devanagari',
   display: 'swap',
   preload: false,
