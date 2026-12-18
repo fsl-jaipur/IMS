@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Field, Input, describedBy } from '@/components/ui/field';
 import { api, errorMessage } from '@/lib/api';
 import { hydrateAuth, useAuthStore } from '@/lib/auth-store';
+import { RELOGIN_FLAG_KEY, isKnownRole } from '@/lib/constants';
 import { homeFor } from '@/lib/logic';
 
 /** Where to go after login: the page the user asked for (?next=/products), or their home screen. */
@@ -25,8 +26,18 @@ export const LoginForm = () => {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Shown once after the app ended a login whose role was renamed.
+  const [relogin, setRelogin] = useState(false);
 
   useEffect(() => {
+    try {
+      if (sessionStorage.getItem(RELOGIN_FLAG_KEY)) {
+        sessionStorage.removeItem(RELOGIN_FLAG_KEY);
+        setRelogin(true);
+      }
+    } catch {
+      /* private mode */
+    }
     void hydrateAuth();
     // The login page is always English, whatever language was chosen inside the app.
     document.documentElement.lang = 'en-IN';
@@ -35,7 +46,7 @@ export const LoginForm = () => {
 
   // Already logged in: go straight in.
   useEffect(() => {
-    if (hydrated && user) router.replace(target(user.role));
+    if (hydrated && user && isKnownRole(user.role)) router.replace(target(user.role));
   }, [hydrated, user, router]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -70,6 +81,11 @@ export const LoginForm = () => {
         <div className="rounded-lg border border-border bg-surface-0 p-6 shadow-card">
           <h1 className="text-title text-ink">Log in</h1>
           <p className="mt-1 text-body text-ink-muted">Use the email and password your admin gave you.</p>
+          {relogin && (
+            <p role="status" className="mt-4 rounded-md bg-warning-50 px-3 py-2 text-label text-ink">
+              Your access was updated. Please log in again.
+            </p>
+          )}
 
           <form noValidate onSubmit={handleSubmit} className="mt-5 flex flex-col gap-4">
             <Field id="login-email" label="Email" required>

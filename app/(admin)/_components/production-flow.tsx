@@ -102,10 +102,12 @@ export const ProductionFlow = ({ overview, selected, inTransitPieces }: Producti
                   {state === 'now' && `${t('Furthest stage reached.')} `}
                 </span>
                 <span className="tabular mt-2 text-numeral">{formatNumber(count)}</span>
-                <span className="text-caption font-normal">{tn(t, count, 'piece here now', 'pieces here now')}</span>
+                <span className="text-caption font-normal">
+                  {stage.code === 'CUTTING' ? tn(t, count, 'set here now', 'sets here now') : tn(t, count, 'piece here now', 'pieces here now')}
+                </span>
                 <span className="tabular mt-1 text-caption font-normal opacity-80">
                   {stage.code === 'CUTTING'
-                    ? t('{a} cut · {b} sent', { a: formatNumber(s?.completed ?? 0), b: formatNumber(s?.sentOn ?? 0) })
+                    ? t('{a} sets · {b} sent', { a: formatNumber(s?.completed ?? 0), b: formatNumber(s?.sentOn ?? 0) })
                     : t('{a} in · {b} done', { a: formatNumber(s?.received ?? 0), b: formatNumber(s?.completed ?? 0) })}
                   {(s?.rejected ?? 0) > 0 && ` · ${t('{n} rej.', { n: formatNumber(s!.rejected) })}`}
                 </span>
@@ -136,7 +138,7 @@ export const ProductionFlow = ({ overview, selected, inTransitPieces }: Producti
           <Badge tone={totals.totalRejected > 0 ? 'bad' : 'muted'}>
             {tn(t, totals.totalRejected, '{n} piece rejected', '{n} pieces rejected', { n: formatNumber(totals.totalRejected) })}
           </Badge>
-          <span className="text-caption font-normal text-ink-muted">{t('Pieces move Cutting → Stitching → Hand Job → Finishing')}</span>
+          <span className="text-caption font-normal text-ink-muted">{t('Pieces move Cutting → Stitching → Job Work → Finishing')}</span>
         </div>
       </div>
     </Card>

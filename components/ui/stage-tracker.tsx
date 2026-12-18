@@ -4,7 +4,7 @@ import { stageLabel } from '@/lib/logic';
 import { useT } from '@/lib/i18n';
 
 /**
- * Four segments, one per department (Cutting → Stitching → Hand Job → Finishing).
+ * Four segments, one per department (Cutting → Stitching → Job Work → Finishing).
  * `stage` is the index of the furthest department reached, -1 when nothing is cut yet.
  * Always shown next to a Badge naming the stage.
  */

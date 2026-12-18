@@ -99,7 +99,7 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
       open={open}
       onClose={saving ? () => undefined : onClose}
       title={isNew ? t('Add manager') : t('Edit manager')}
-      description={isNew ? t('Create a login for someone who updates a department.') : t(ROLE_LABEL[manager.role])}
+      description={isNew ? t('Create a login for someone who updates a department.') : ROLE_LABEL[manager.role] ? t(ROLE_LABEL[manager.role]) : manager.role}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>

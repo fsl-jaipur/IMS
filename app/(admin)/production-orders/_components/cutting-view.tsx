@@ -1,12 +1,11 @@
 'use client';
 
-import { CloudOff, PackageSearch, RefreshCw, Scissors, Search, Send } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { CloudOff, PackageSearch, RefreshCw, Scissors, Send } from 'lucide-react';
+import { useCallback, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Input } from '@/components/ui/field';
 import { IconButton } from '@/components/ui/icon-button';
 import { ProductImage } from '@/components/ui/product-image';
 import { ProgressBar } from '@/components/ui/progress-bar';
@@ -18,22 +17,20 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
 import { DASHBOARD_ROLES, ITEMS } from '@/lib/constants';
-import { bundlesByItem, cuttingSummary } from '@/lib/cutting';
+import { bundlesByItem, cuttingSummary, partsFor } from '@/lib/cutting';
 import { usableMeters } from '@/lib/fabric';
 import { formatDateTime, formatMeters, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import type { HistoryEntry } from '@/lib/types';
+import { ProductList, useSelectedProduct } from './product-list';
 import { RecordCuttingDrawer } from './record-cutting-drawer';
 import { SendPiecesDrawer } from './send-pieces-drawer';
 import { LoadingBlock } from '@/components/ui/spinner';
 
 const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching' };
+const NO_LINING = { topHasLining: false, bottomHasLining: false };
 const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok' } as const;
-
-/** Product from the URL (?product=K-101), so a refresh or a shared link opens the same product. */
-const readProductParam = () =>
-  typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('product');
 
 export const CuttingView = () => {
   const t = useT();
@@ -41,23 +38,7 @@ export const CuttingView = () => {
   const canEdit = role === 'ADMIN' || role === 'CUTTING_MANAGER';
 
   const products = useApiData(() => api.listProducts(), []);
-  const [query, setQuery] = useState('');
-  const [code, setCode] = useState<string | null>(null);
-
-  // Pick the product from the URL, else the newest one.
-  useEffect(() => {
-    if (code || !products.data) return;
-    const fromUrl = readProductParam();
-    const list = products.data.products;
-    setCode(list.find((p) => p.productCode === fromUrl)?.productCode ?? list[0]?.productCode ?? null);
-  }, [products.data, code]);
-
-  const choose = (next: string) => {
-    setCode(next);
-    const url = new URL(window.location.href);
-    url.searchParams.set('product', next);
-    window.history.replaceState(null, '', url);
-  };
+  const [code, choose] = useSelectedProduct(products.data?.products);
 
   const detail = useApiData(
     async () => (code ? Promise.all([api.getProduct(code), api.history(code, 100)]) : null),
@@ -75,20 +56,26 @@ export const CuttingView = () => {
   const open = (kind: 'cut' | 'send') => setDrawer((d) => ({ kind, key: d.key + 1 }));
   const close = () => setDrawer((d) => ({ ...d, kind: null }));
 
-  const visibleProducts = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return (products.data?.products ?? []).filter((p) => !q || p.productCode.toLowerCase().includes(q));
-  }, [products.data, query]);
-
   const current = detail.data && code && detail.data[0].product.productCode === code ? detail.data : null;
-  const summary = useMemo(() => (current ? cuttingSummary(current[0].stages) : null), [current]);
+  const lining = current ? { topHasLining: !!current[0].product.topHasLining, bottomHasLining: !!current[0].product.bottomHasLining } : NO_LINING;
+  const summary = useMemo(
+    () =>
+      current
+        ? cuttingSummary(current[0].stages, current[0].cuttingParts, {
+            topHasLining: !!current[0].product.topHasLining,
+            bottomHasLining: !!current[0].product.bottomHasLining,
+          })
+        : null,
+    [current],
+  );
   const bundles = useMemo(() => (current ? bundlesByItem(current[0].rawMaterials) : {}), [current]);
   const history = useMemo(
     () => (current ? current[1].filter((h: HistoryEntry) => h.stage === 'Cutting').slice(0, 20) : []),
     [current],
   );
-  const activeLines = summary?.lines.filter((l) => l.cut || l.rejected || l.sent) ?? [];
-  const readyLines = summary?.lines.filter((l) => l.ready > 0) ?? [];
+  const activeItems = summary?.items.filter((i) => i.parts.some((p) => p.cut || p.rejected) || i.sent) ?? [];
+  const readyItems = summary?.items.filter((i) => i.ready > 0) ?? [];
+  const parts = partsFor(lining);
   const hasFabric = ITEMS.some((i) => bundles[i]);
 
   if (products.error && !products.data) {
@@ -111,51 +98,13 @@ export const CuttingView = () => {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
-      {/* Product list */}
-      <Card className="self-start">
-        <div className="border-b border-border p-3">
-          <div className="relative">
-            <Search aria-hidden size={16} strokeWidth={1.8} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted" />
-            <Input
-              type="search"
-              aria-label={t('Search products by Product ID')}
-              placeholder={t('Search Product ID')}
-              className="pl-9"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </div>
-        </div>
-        {products.loading && !products.data ? (
-          <LoadingBlock label={t('Loading')} className="p-6" />
-        ) : visibleProducts.length === 0 ? (
-          <p className="p-4 text-caption text-ink-muted">{t('No products match')}</p>
-        ) : (
-          <ul aria-label={t('Products')} className="max-h-[60vh] overflow-y-auto p-2 lg:max-h-[70vh]">
-            {visibleProducts.map((p) => (
-              <li key={p.productCode}>
-                <button
-                  type="button"
-                  aria-pressed={p.productCode === code}
-                  onClick={() => choose(p.productCode)}
-                  className={cn(
-                    'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors',
-                    p.productCode === code ? 'bg-fabric-50 ring-1 ring-fabric-700' : 'hover:bg-surface-100',
-                  )}
-                >
-                  <ProductImage src={p.imageUrl} code={p.productCode} size="sm" />
-                  <span className="min-w-0">
-                    <span className="block truncate text-label text-ink">{p.productCode}</span>
-                    <span className="block text-caption text-ink-muted">
-                      {p.totalCut > 0 ? t('{n} cut', { n: formatNumber(p.totalCut) }) : t('Not cut yet')}
-                    </span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+      <ProductList
+        products={products.data?.products}
+        loading={products.loading}
+        selected={code}
+        onSelect={choose}
+        note={(p) => (p.totalCut > 0 ? t('{n} sets', { n: formatNumber(p.totalCut) }) : t('Not cut yet'))}
+      />
 
       {/* Selected product */}
       <div className="min-w-0">
@@ -188,6 +137,8 @@ export const CuttingView = () => {
                   <h2 className="text-title text-ink">{current[0].product.productCode}</h2>
                   <p className="flex flex-wrap items-center gap-2 text-caption text-ink-muted">
                     {t('Product added {date}', { date: formatShortDate(current[0].product.receivedAt.slice(0, 10)) })}
+                    {lining.topHasLining && <Badge tone="fabric">{t('Top has lining')}</Badge>}
+                    {lining.bottomHasLining && <Badge tone="fabric">{t('Bottom has lining')}</Badge>}
                     {!!role && DASHBOARD_ROLES.includes(role) && (
                       <Badge tone={live ? 'ok' : 'muted'}>{live ? t('Live') : t('Not live')}</Badge>
                     )}
@@ -200,7 +151,7 @@ export const CuttingView = () => {
                 </IconButton>
                 {canEdit && (
                   <>
-                    <Button onClick={() => open('send')} disabled={readyLines.length === 0}>
+                    <Button onClick={() => open('send')} disabled={readyItems.length === 0}>
                       <Send aria-hidden size={16} strokeWidth={1.8} />
                       {t('Send to Stitching')}
                     </Button>
@@ -220,19 +171,19 @@ export const CuttingView = () => {
             )}
 
             <section aria-label={t('Cutting totals')} className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
-              <StatCard tone="production" label={t('Pieces cut')} value={formatNumber(summary!.totals.cut)} unit={t('pcs')} note={t('Good pieces')} />
               <StatCard
-                tone="warn"
-                label={t('Ready to send')}
-                value={formatNumber(summary!.totals.ready)}
-                unit={t('pcs')}
-                note={t('Cut, not sent yet')}
+                tone="production"
+                label={t('Complete sets')}
+                value={formatNumber(summary!.totals.sets)}
+                unit={t('sets')}
+                note={t('Every part cut, no size')}
               />
+              <StatCard tone="warn" label={t('Ready to send')} value={formatNumber(summary!.totals.ready)} unit={t('sets')} note={t('Complete, not sent yet')} />
               <StatCard
                 tone="ok"
                 label={t('Sent to Stitching')}
                 value={formatNumber(summary!.totals.sent)}
-                unit={t('pcs')}
+                unit={t('sets')}
                 note={
                   summary!.totals.notReceived > 0
                     ? t('{n} not received by Stitching yet', { n: formatNumber(summary!.totals.notReceived) })
@@ -274,45 +225,65 @@ export const CuttingView = () => {
 
             <Card className="mb-6">
               <CardHeader
-                title={t('Cut by item and size')}
-                subtitle={tn(t, summary!.totals.cut, '{n} good piece cut', '{n} good pieces cut', { n: formatNumber(summary!.totals.cut) })}
+                title={t('Parts cut')}
+                subtitle={tn(t, summary!.totals.sets, '{n} complete set', '{n} complete sets', { n: formatNumber(summary!.totals.sets) })}
               />
-              {activeLines.length === 0 ? (
+              {activeItems.length === 0 ? (
                 <EmptyState
                   icon={<Scissors size={20} strokeWidth={1.8} />}
                   title={t('Nothing cut yet')}
                   message={canEdit && hasFabric ? t('Use Record cutting after each cutting session.') : t('Numbers appear here once Cutting records pieces.')}
                 />
               ) : (
-                <Table label={t('Cut by item and size')} className="mt-3">
-                  <THead>
-                    <tr>
-                      <TH>{t('Item')}</TH>
-                      <TH>{t('Size')}</TH>
-                      <TH className="text-right">{t('Cut')}</TH>
-                      <TH className="text-right">{t('Rejected')}</TH>
-                      <TH className="text-right">{t('Sent to Stitching')}</TH>
-                      <TH className="text-right">{t('Ready to send')}</TH>
-                    </tr>
-                  </THead>
-                  <TBody>
-                    {activeLines.map((l) => (
-                      <TR key={`${l.item}-${l.size}`}>
-                        <TD>{t(l.item)}</TD>
-                        <TD>{l.size}</TD>
-                        <TD className="tabular text-right">{formatNumber(l.cut)}</TD>
-                        <TD className={cn('tabular text-right', l.rejected > 0 && 'text-danger')}>{formatNumber(l.rejected)}</TD>
-                        <TD className="tabular text-right">
-                          {formatNumber(l.sent)}
-                          {l.notReceived > 0 && (
-                            <span className="block text-caption text-warning">{t('{n} not received yet', { n: formatNumber(l.notReceived) })}</span>
-                          )}
-                        </TD>
-                        <TD className={cn('tabular text-right', l.ready > 0 && 'font-semibold text-ink')}>{formatNumber(l.ready)}</TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
+                <div className="grid gap-4 px-4 pb-5 pt-3 sm:px-6 xl:grid-cols-3">
+                  {activeItems.map((i) => (
+                    <section key={i.item} aria-label={t(i.item)} className="rounded-md border border-border">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2">
+                        <h3 className="text-heading text-ink">{t(i.item)}</h3>
+                        <p className="tabular text-label text-ink">
+                          {tn(t, i.sets, '{n} complete set', '{n} complete sets', { n: formatNumber(i.sets) })}
+                        </p>
+                      </div>
+                      <Table label={t('{item} parts', { item: t(i.item) })}>
+                        <THead>
+                          <tr>
+                            <TH>{t('Part')}</TH>
+                            <TH className="text-right">{t('Cut')}</TH>
+                            <TH className="text-right">{t('Rejected')}</TH>
+                          </tr>
+                        </THead>
+                        <TBody>
+                          {i.parts.map((p) => (
+                            <TR key={p.part}>
+                              <TD>
+                                {t(p.part)}
+                                {i.short.includes(p.part) && <span className="block text-caption text-warning">{t('Fewest cut')}</span>}
+                                {!p.required && <span className="block text-caption text-ink-muted">{t('Not needed for this style')}</span>}
+                              </TD>
+                              <TD className={cn('tabular text-right', i.short.includes(p.part) && 'font-semibold text-warning')}>{formatNumber(p.cut)}</TD>
+                              <TD className={cn('tabular text-right', p.rejected > 0 && 'text-danger')}>{formatNumber(p.rejected)}</TD>
+                            </TR>
+                          ))}
+                        </TBody>
+                      </Table>
+                      <dl className="grid grid-cols-2 gap-2 border-t border-border px-3 py-2 text-caption">
+                        <div>
+                          <dt className="text-ink-muted">{t('Sent to Stitching')}</dt>
+                          <dd className="tabular text-label text-ink">
+                            {formatNumber(i.sent)}
+                            {i.notReceived > 0 && (
+                              <span className="block text-caption font-normal text-warning">{t('{n} not received yet', { n: formatNumber(i.notReceived) })}</span>
+                            )}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt className="text-ink-muted">{t('Ready to send')}</dt>
+                          <dd className={cn('tabular text-label', i.ready > 0 ? 'font-semibold text-ink' : 'text-ink-muted')}>{formatNumber(i.ready)}</dd>
+                        </div>
+                      </dl>
+                    </section>
+                  ))}
+                </div>
               )}
             </Card>
 
@@ -329,8 +300,13 @@ export const CuttingView = () => {
                           <Badge tone={ACTION_TONE[h.action as keyof typeof ACTION_TONE] ?? 'muted'}>
                             {t(ACTION_LABEL[h.action] ?? h.action)}
                           </Badge>
-                          {h.item && `${t(h.item)} ${h.size ?? ''}`}
-                          {h.qty != null && <span className="tabular">· {tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>}
+                          {h.part ? t(h.part) : h.item ? t(h.item) : null}
+                          {h.qty != null &&
+                            (h.action === 'TRANSFER' ? (
+                              <span className="tabular">· {tn(t, h.qty, '{n} set', '{n} sets', { n: formatNumber(h.qty) })}</span>
+                            ) : (
+                              <span className="tabular">· {tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>
+                            ))}
                           {h.meters != null && h.meters > 0 && (
                             <span className="tabular text-ink-muted">· {t('{m} fabric', { m: formatMeters(h.meters) })}</span>
                           )}
@@ -353,6 +329,7 @@ export const CuttingView = () => {
                   open={drawer.kind === 'cut'}
                   productCode={current[0].product.productCode}
                   bundles={bundles}
+                  parts={parts}
                   onClose={close}
                   onSaved={({ cut, rejected }) => {
                     close();
@@ -369,12 +346,12 @@ export const CuttingView = () => {
                   key={`send-${drawer.key}`}
                   open={drawer.kind === 'send'}
                   productCode={current[0].product.productCode}
-                  lines={readyLines}
+                  items={readyItems}
                   onClose={close}
-                  onSaved={(pieces) => {
+                  onSaved={(sets) => {
                     close();
-                    const vars = { code: current[0].product.productCode, n: formatNumber(pieces) };
-                    toast(() => tNow('{code}: {n} pieces sent to Stitching', vars));
+                    const vars = { code: current[0].product.productCode, n: formatNumber(sets) };
+                    toast(() => tNow('{code}: {n} sets sent to Stitching', vars));
                     reloadAll();
                   }}
                 />

@@ -7,6 +7,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Toaster } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 import { hydrateAuth, useAuthStore } from '@/lib/auth-store';
+import { RELOGIN_FLAG_KEY, isKnownRole } from '@/lib/constants';
 import { hydrateLanguage, useLanguageStore, useT } from '@/lib/i18n';
 import { LanguageToggle } from './language-toggle';
 import { PageSkeleton } from './page-skeleton';
@@ -22,6 +23,9 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
   const loggedIn = useAuthStore((s) => Boolean(s.user));
   const signedOut = useAuthStore((s) => s.signedOut);
   const setUser = useAuthStore((s) => s.setUser);
+  const role = useAuthStore((s) => s.user?.role);
+  const logout = useAuthStore((s) => s.logout);
+  const knownRole = isKnownRole(role);
   const langReady = useLanguageStore((s) => s.hydrated);
   const lang = useLanguageStore((s) => s.lang);
   const t = useT();
@@ -67,6 +71,21 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
       });
   }, [hydrated, loggedIn, setUser]);
 
+  // A login made before a role was renamed (e.g. Hand Work → Job Work) still carries the old role, which no
+  // screen knows. End it (the backend clears its cookie) and ask for a fresh login, which carries the new role.
+  useEffect(() => {
+    if (!hydrated || !role || knownRole) return;
+    try {
+      sessionStorage.setItem(RELOGIN_FLAG_KEY, '1');
+    } catch {
+      /* private mode: the login page just shows no note */
+    }
+    void api
+      .logout()
+      .catch(() => undefined)
+      .finally(() => logout(true));
+  }, [hydrated, role, knownRole, logout]);
+
   useEffect(() => setMenuOpen(false), [pathname]);
 
   useEffect(() => {
@@ -76,7 +95,7 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
     return () => document.removeEventListener('keydown', onKey);
   }, [menuOpen]);
 
-  const ready = hydrated && langReady && loggedIn;
+  const ready = hydrated && langReady && loggedIn && knownRole;
 
   return (
     <div className="min-h-screen">

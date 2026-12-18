@@ -8,7 +8,7 @@ const product = (code: string): ProductProgress => ({
   receivedAt: '2026-12-01T00:00:00Z',
   cut: 0,
   inStitching: 0,
-  inHandJob: 0,
+  inJobWork: 0,
   inFinishing: 0,
   rejected: 0,
   packedReady: 0,

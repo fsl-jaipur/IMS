@@ -2,7 +2,10 @@
 
 Admin panel for a kurta and kurti factory, connected to the **EMS backend**
 (Node.js + Express + Azure SQL). Products move through
-**Cutting → Stitching → Hand Job → Finishing**, tracked per item (Top, Bottom, Dupatta) and size (M, ML, XL, XXL).
+**Cutting → Stitching → Job Work → Finishing**, tracked per item (Top, Bottom, Dupatta).
+Cutting has no sizes: it records parts (Top = Front, Back, Sleeves, + lining if the style has it; Bottom = Bottom, + lining;
+Dupatta) and only complete sets go to Stitching. Sizes (M, L, XL, XXL and any the Admin adds) start in Stitching,
+when pieces are given to a tailor.
 
 ## Quick start
 
@@ -38,14 +41,15 @@ after a refresh.
 | Route        | Who                         | What you can do |
 | ------------ | --------------------------- | --------------- |
 | `/login`     | everyone                    | Log in with email and password. |
-| `/`          | Admin, Account manager      | Live dashboard: fabric left, pieces cut by size, pieces in each department, tailors' assigned / done / open pieces, packed & ready, rejections with reasons, pieces sent but not yet received. Pick a product to follow just that one. Updates by itself when any department saves an entry. |
-| `/products`  | everyone (add: Admin, Account manager) | List and search products. Add a product with its Product ID and a photo (uploaded to Cloudinary by the backend). Open a product to see its fabric bundles and each department's numbers per item and size; replace its photo. |
+| `/`          | Admin, Account manager      | Live dashboard: fabric left, parts cut and complete sets, pieces per size (from Stitching on), pieces in each department, tailors' assigned / done / open pieces, packed & ready, rejections with reasons, pieces sent but not yet received. Pick a product to follow just that one. Updates by itself when any department saves an entry. |
+| `/products`  | everyone (add: Admin, Account manager) | List and search products. Add a product with its Product ID, a photo (uploaded to Cloudinary by the backend) and whether its Top / Bottom has lining. Open a product to see its lining (changeable until that item is cut), fabric bundles, parts cut and each department's numbers per item and size; replace its photo. |
+| `/sizes`     | Admin                       | Sizes used from Stitching on: add a size (added after the others), hide or show one. A size with pieces still in production cannot be hidden. |
 | `/fabric-rolls` | Admin, Account manager   | Raw material: fabric received, used in cutting and left, per product and per bundle (Top, Bottom, Dupatta), with "Running low" flags. **Receive fabric** records a delivery for one product: meters per bundle and a bundle number (rejections are recorded later, as pieces, in the departments). A second delivery of the same bundle adds to it. Updates by itself when Cutting uses fabric. |
-| `/production-orders` | everyone (record: Admin, Cutting manager) | Departments. **Cutting** (done): pick a product, see fabric left per bundle and pieces cut / rejected / sent / ready per item and size. **Record cutting** saves good pieces per size, fabric used, and rejected pieces with a reason (one save = one cutting session). **Send to Stitching** sends ready pieces, never more than are ready. Recent cutting entries are listed. Stitching, Hand Job and Finishing tabs are "coming next". Department managers land here after logging in, on their own department. |
+| `/production-orders` | everyone (record: Admin and that department's manager) | Departments, one tab each; a department manager lands on their own tab. Pick a product on the left. **Cutting**: fabric left per bundle; parts cut and complete sets (the part with the fewest pieces is marked); **Record cutting** (good pieces per part, fabric used, rejected pieces with a reason, no sizes); **Send to Stitching** (complete sets only). **Stitching**: **Receive pieces** without a size, then **Assign to tailor** choosing the size; from there on everything is per size. **Stitching / Job Work**: **Receive pieces** (never more than the previous department sent), **Assign** them to a tailor / worker (a new worker can be added on the spot; Job Work may leave the worker empty), **Record work** per worker (finished + rejected with a reason), **Reject pieces** not given out, **Send on**. **Finishing**: receive, reject, **Mark finished & packed**. Each tab shows totals, a table per item and size, and the latest entries. |
 | `/managers`  | Admin                       | Create logins (name, email, mobile, role, password), change roles, reset passwords, remove (deactivate) with Undo, give access again. |
+| `/reports`   | everyone (Rejections: Admin, Account manager) | **Rejections**: every rejection with its reason, worker and who recorded it, filtered by product, date range and department; totals, top reasons, **Download CSV** (opens in Excel, Hindi included). Updates by itself. **Product history**: pick a product to see everything recorded on it (up to the latest 1,000 entries), filtered by department or searched by worker, reason or size. The tab and product are kept in the link. |
 
-The Stitching, Hand Job and Finishing tabs and Reports are "Coming next" placeholders. The backend
-endpoints for them already exist (see the backend's Swagger page at `/docs`).
+The product list loads every page from the backend (100 products per page), so lists never stop at 100.
 
 Department managers who open `/` are sent to `/production-orders`; pages they cannot use say so.
 
@@ -56,7 +60,7 @@ Department managers who open `/` are sent to `/production-orders`; pages they ca
 - The choice applies to the whole app (menus, headings, tables, buttons, forms, validation, toasts,
   backend error messages, the tab title) and is kept in this browser (`localStorage` key `ems-language-v1`)
   across pages, refreshes, logouts and different logins. Only the switch changes it.
-- Data people type in (Product IDs, names, emails, rejection reasons) and sizes (M, ML, XL, XXL) are shown as entered.
+- Data people type in (Product IDs, names, emails, rejection reasons) and sizes (M, L, XL, XXL, …) are shown as entered.
 
 How it works:
 
@@ -90,7 +94,8 @@ lib/
   api.ts              backend calls
   auth-store.ts       login state
   types.ts            backend response types
-  constants.ts        items, sizes, stages, roles, API URL
+  constants.ts        items, parts, default sizes, stages, roles, API URL
+  sizes-store.ts      the size list from the backend (Sizes page reloads it)
   logic.ts            stage, alert and role rules
   logic.test.ts       tests for the rules
   i18n/               English / Hindi switch and the Hindi text

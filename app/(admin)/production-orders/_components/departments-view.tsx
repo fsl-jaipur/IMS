@@ -1,24 +1,17 @@
 'use client';
 
-import { Clock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/admin/page-header';
-import { Card } from '@/components/ui/card';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
 import { ROLE_STAGE, STAGES } from '@/lib/constants';
 import { useT } from '@/lib/i18n';
+import { DEPARTMENTS } from '@/lib/departments';
 import type { StageCode } from '@/lib/types';
 import { CuttingView } from './cutting-view';
+import { DepartmentView } from './department-view';
 
-/** Departments with a screen so far. */
-const BUILT: StageCode[] = ['CUTTING'];
-const NEXT_POINTS: Partial<Record<StageCode, string>> = {
-  STITCHING: 'Stitching: receive, assign to tailors, record their finished pieces, send to Hand Job',
-  HAND_JOB: 'Hand Job: receive, assign, record finished pieces, send to Finishing',
-  FINISHING: 'Finishing: receive, mark finished and packed, record rejections',
-};
-const PATH: Record<StageCode, string> = { CUTTING: 'cutting', STITCHING: 'stitching', HAND_JOB: 'hand-job', FINISHING: 'finishing' };
+const PATH: Record<StageCode, string> = { CUTTING: 'cutting', STITCHING: 'stitching', JOB_WORK: 'job-work', FINISHING: 'finishing' };
 
 const readDept = (): StageCode | null => {
   if (typeof window === 'undefined') return null;
@@ -43,11 +36,9 @@ export const DepartmentsView = () => {
     window.history.replaceState(null, '', url);
   };
 
-  const name = STAGES.find((s) => s.code === dept)?.name ?? '';
-
   return (
     <>
-      <PageHeader title={t('Departments')} subtitle={t('Record the pieces in each department, by item and size.')} />
+      <PageHeader title={t('Departments')} subtitle={t('Cutting records parts and complete sets. Sizes start in Stitching, when pieces are given to a tailor.')} />
 
       <div role="tablist" aria-label={t('Departments')} className="mb-6 flex flex-wrap gap-2">
         {STAGES.map((s, i) => {
@@ -67,24 +58,13 @@ export const DepartmentsView = () => {
               )}
             >
               {i + 1}. {t(s.name)}
-              {!BUILT.includes(s.code) && <span className="text-caption font-normal text-ink-muted">· {t('Coming next')}</span>}
             </button>
           );
         })}
       </div>
 
       <div id="department-panel" role="tabpanel" aria-labelledby={`tab-${dept}`}>
-        {dept === 'CUTTING' ? (
-          <CuttingView />
-        ) : (
-          <Card className="max-w-2xl p-6">
-            <span aria-hidden className="flex h-10 w-10 items-center justify-center rounded-md bg-surface-100 text-ink-muted">
-              <Clock size={20} strokeWidth={1.8} />
-            </span>
-            <h2 className="mt-4 text-title text-ink">{t('The {name} screen is coming next', { name: t(name) })}</h2>
-            {NEXT_POINTS[dept] && <p className="mt-1 text-body text-ink-muted">{t(NEXT_POINTS[dept]!)}</p>}
-          </Card>
-        )}
+        {dept === 'CUTTING' ? <CuttingView /> : <DepartmentView key={dept} config={DEPARTMENTS[dept]} />}
       </div>
     </>
   );

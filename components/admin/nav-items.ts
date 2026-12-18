@@ -1,4 +1,4 @@
-import { ChartColumn, ClipboardList, Layers, LayoutDashboard, Shirt, Users, type LucideIcon } from 'lucide-react';
+import { ChartColumn, ClipboardList, Layers, LayoutDashboard, Ruler, Shirt, Users, type LucideIcon } from 'lucide-react';
 import { DASHBOARD_ROLES } from '@/lib/constants';
 import type { Role } from '@/lib/types';
 
@@ -17,6 +17,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
       { href: '/', label: 'Dashboard', icon: LayoutDashboard, roles: DASHBOARD_ROLES },
       { href: '/products', label: 'Products', icon: Shirt },
       { href: '/managers', label: 'Managers', icon: Users, roles: ['ADMIN'] },
+      { href: '/sizes', label: 'Sizes', icon: Ruler, roles: ['ADMIN'] },
     ],
   },
   {

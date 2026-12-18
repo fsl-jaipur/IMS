@@ -60,9 +60,9 @@ export const ProductsInProduction = ({ products, selectedCode, onSelect }: Produ
             <tr>
               <TH>{t('Product')}</TH>
               <TH>{t('Stage')}</TH>
-              <TH className="text-right">{t('Cut')}</TH>
+              <TH className="text-right">{t('Sets cut')}</TH>
               <TH className="text-right">{t('Stitching')}</TH>
-              <TH className="text-right">{t('Hand Job')}</TH>
+              <TH className="text-right">{t('Job Work')}</TH>
               <TH className="text-right">{t('Finishing')}</TH>
               <TH className="text-right">{t('Packed')}</TH>
               <TH className="text-right">{t('Rejected')}</TH>
@@ -112,7 +112,7 @@ export const ProductsInProduction = ({ products, selectedCode, onSelect }: Produ
                     <Num value={p.inStitching} />
                   </TD>
                   <TD className="text-right">
-                    <Num value={p.inHandJob} />
+                    <Num value={p.inJobWork} />
                   </TD>
                   <TD className="text-right">
                     <Num value={p.inFinishing} />

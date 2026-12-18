@@ -1,17 +1,7 @@
-import { ComingNext } from '@/components/admin/coming-next';
+import { ReportsView } from './_components/reports-view';
 
 // The tab title is set by PageHeader, in the chosen language.
 
 export default function ReportsPage() {
-  return (
-    <ComingNext
-      title="Reports"
-      summary="Rejections and production history, filtered by product, department and date."
-      points={[
-        'Every rejection with its reason, worker and who recorded it',
-        'Full history of one product: who did what, when, and how many',
-      ]}
-      endpoints={['GET /dashboard/rejections', 'GET /production/{productCode}/history']}
-    />
-  );
+  return <ReportsView />;
 }

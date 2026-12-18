@@ -7,11 +7,14 @@ export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export interface ProductFormValues {
   productCode: string;
   image: File | null;
+  /** Cutting also cuts a lining part for the Top / Bottom of this style. */
+  topHasLining: boolean;
+  bottomHasLining: boolean;
 }
 
-export type ProductFormErrors = Partial<Record<keyof ProductFormValues, string>>;
+export type ProductFormErrors = Partial<Record<'productCode' | 'image', string>>;
 
-export const emptyProductForm = (): ProductFormValues => ({ productCode: '', image: null });
+export const emptyProductForm = (): ProductFormValues => ({ productCode: '', image: null, topHasLining: false, bottomHasLining: false });
 
 /** Same rules as the backend, so most mistakes are caught before upload. */
 const productSchema = (takenCodes: Set<string>) =>
@@ -24,6 +27,8 @@ const productSchema = (takenCodes: Set<string>) =>
       .regex(PRODUCT_CODE_PATTERN, 'Use letters, numbers, - and _ only (no spaces)')
       .refine((code) => !takenCodes.has(code.toUpperCase()), 'This Product ID is already registered'),
     image: imageSchema,
+    topHasLining: z.boolean(),
+    bottomHasLining: z.boolean(),
   });
 
 export const imageSchema = z
@@ -32,19 +37,26 @@ export const imageSchema = z
   .refine((f) => !f || IMAGE_TYPES.includes(f.type), 'Use a JPG, PNG or WEBP image')
   .refine((f) => !f || f.size <= MAX_IMAGE_BYTES, 'The image must be 5 MB or smaller');
 
+export interface ValidProduct {
+  productCode: string;
+  image: File;
+  topHasLining: boolean;
+  bottomHasLining: boolean;
+}
+
 export const validateProduct = (
   values: ProductFormValues,
   takenCodes: Set<string>,
-): { data: { productCode: string; image: File }; errors: null } | { data: null; errors: ProductFormErrors } => {
+): { data: ValidProduct; errors: null } | { data: null; errors: ProductFormErrors } => {
   const result = productSchema(takenCodes).safeParse(values);
-  if (result.success) return { data: result.data as { productCode: string; image: File }, errors: null };
+  if (result.success) return { data: result.data as ValidProduct, errors: null };
   const errors: ProductFormErrors = {};
   for (const issue of result.error.issues) {
-    const key = issue.path[0] as keyof ProductFormValues;
+    const key = issue.path[0] as keyof ProductFormErrors;
     errors[key] ??= issue.message;
   }
   return { data: null, errors };
 };
 
 /** Order in which errors are checked, used to focus the first invalid field. */
-export const PRODUCT_FIELD_ORDER: (keyof ProductFormValues)[] = ['productCode', 'image'];
+export const PRODUCT_FIELD_ORDER: (keyof ProductFormErrors)[] = ['productCode', 'image'];

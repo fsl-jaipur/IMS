@@ -48,6 +48,11 @@ const EXACT: Record<string, string> = {
   'Unknown department for this action.': 'इस काम के लिए गलत विभाग।',
   'Unknown item (use Top, Bottom or Dupatta).': 'गलत आइटम (टॉप, बॉटम या दुपट्टा चुनें)।',
   'Unknown size (use M, ML, XL or XXL).': 'गलत साइज़ (M, ML, XL या XXL चुनें)।',
+  'Unknown size.': 'गलत साइज़।',
+  'Choose the size.': 'साइज़ चुनें।',
+  'Cutting has no sizes. Sizes are chosen in Stitching.': 'कटिंग में साइज़ नहीं होता। साइज़ सिलाई में चुना जाता है।',
+  'Stitching receives pieces without a size. The size is chosen when giving them to a tailor.':
+    'सिलाई में पीस बिना साइज़ के लिए जाते हैं। साइज़ दर्ज़ी को देते समय चुना जाता है।',
   'This entry was already submitted (duplicate request).': 'यह एंट्री पहले ही जमा हो चुकी है (दोबारा भेजी गई)।',
   'Enter pieces cut and/or rejected (no negative numbers).': 'कटे और/या रिजेक्ट पीस डालें (माइनस संख्या नहीं)।',
   'A reason is required for rejected pieces.': 'रिजेक्ट पीस का कारण लिखना ज़रूरी है।',
@@ -69,13 +74,31 @@ const EXACT: Record<string, string> = {
   'This is the last department - finished pieces are packed, not transferred.':
     'यह आख़िरी विभाग है - तैयार पीस पैक होते हैं, आगे नहीं भेजे जाते।',
   'No pieces are ready in this department for this item and size.': 'इस विभाग में इस आइटम और साइज़ के कोई पीस तैयार नहीं हैं।',
+  'Only stitching and job work have assignments.': 'काम सौंपना सिर्फ़ सिलाई और जॉब वर्क में होता है।',
   'Each item + size can appear only once per request.': 'एक बार में हर आइटम + साइज़ केवल एक बार डालें।',
+  // cutting by parts, lining
+  'Unknown part.': 'गलत पार्ट।',
+  'This style has no lining for this item.': 'इस स्टाइल में इस आइटम की लाइनिंग नहीं है।',
+  'Fabric used must be more than 0 meters.': 'इस्तेमाल हुआ कपड़ा 0 मीटर से ज़्यादा होना चाहिए।',
+  'Enter the pieces cut or the fabric used.': 'कटे पीस या इस्तेमाल हुआ कपड़ा भरें।',
+  'Each part can appear only once per request.': 'एक बार में हर पार्ट केवल एक बार डालें।',
+  'Each fabric bundle can appear only once per request.': 'एक बार में हर कपड़े का बंडल केवल एक बार डालें।',
+  'More sets were already sent to Stitching than this would leave.': 'इससे जितने सेट बचेंगे, उससे ज़्यादा पहले ही सिलाई को भेजे जा चुके हैं।',
+  'Top lining cannot be changed: Top has already been cut.': 'टॉप की लाइनिंग नहीं बदल सकती: टॉप कट चुका है।',
+  'Bottom lining cannot be changed: Bottom has already been cut.': 'बॉटम की लाइनिंग नहीं बदल सकती: बॉटम कट चुका है।',
+  'Send topHasLining and/or bottomHasLining.': 'टॉप या बॉटम की लाइनिंग चुनें।',
+  // sizes
+  'Enter the size.': 'साइज़ भरें।',
+  'Keep the size under 10 characters.': 'साइज़ 10 अक्षरों से छोटा रखें।',
+  'A size can use letters, numbers, space, + and - only.': 'साइज़ में केवल अक्षर, अंक, स्पेस, + और - हो सकते हैं।',
+  'Keep at least one size.': 'कम से कम एक साइज़ रखें।',
+  'Size not found.': 'साइज़ नहीं मिला।',
 };
 
 const STAGE_HI: Record<string, string> = {
   cutting: 'कटिंग',
   stitching: 'सिलाई',
-  'hand job': 'हैंड वर्क',
+  'job work': 'जॉब वर्क',
   finishing: 'फ़िनिशिंग',
 };
 
@@ -93,6 +116,12 @@ const PATTERNS: [RegExp, (...m: string[]) => string][] = [
   ],
   [/^Only (\d+) pieces can be rejected here\.$/, (n) => `यहाँ केवल ${n} पीस रिजेक्ट हो सकते हैं।`],
   [/^Only (\d+) finished pieces are ready to send\.$/, (n) => `केवल ${n} तैयार पीस भेजने के लिए हैं।`],
+  [/^Only (\d+) complete sets are ready to send\.$/, (n) => `केवल ${n} पूरे सेट भेजने के लिए तैयार हैं।`],
+  [/^Size (.+) already exists\.$/, (size) => `साइज़ ${size} पहले से है।`],
+  [
+    /^Size (.+) cannot be hidden: (\d+) pieces of this size are still in production\.$/,
+    (size, n) => `साइज़ ${size} छिपाया नहीं जा सकता: इस साइज़ के ${n} पीस अभी उत्पादन में हैं।`,
+  ],
   [/^Product ID (.+) is already registered\.$/, (code) => `उत्पाद आईडी ${code} पहले से दर्ज है।`],
   [
     /^Only the (.+) manager or an admin can do this\.$/,
