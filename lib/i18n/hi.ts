@@ -647,4 +647,6 @@ export const HI: Record<string, string> = {
   "{size}: {n} pieces cut": "{size}: {n} पीस कटे",
   "{stage} by item and size": "आइटम और साइज़ के अनुसार {stage}",
   "{stage}: {n} pieces in the department": "{stage}: विभाग में {n} पीस",
+  "Choose at least one raw material": "कम से कम एक कच्चा माल चुनें",
+  "Tick the fabric items this product is made of.": "यह प्रोडक्ट जिन कपड़े के आइटम से बनता है, उन्हें टिक करें।",
 };

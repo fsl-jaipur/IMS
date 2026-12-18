@@ -11,6 +11,7 @@ import type {
   Employee,
   EmployeeType,
   HistoryEntry,
+  Item,
   Overview,
   ProductDetail,
   ProductInfo,
@@ -135,10 +136,14 @@ export const api = {
     return { ...r, cuttingParts: r.cuttingParts ?? [] };
   },
   /** Lining is set per style: when on, Cutting also cuts a lining part for that item. */
-  createProduct: (productCode: string, image: File, lining: { topHasLining: boolean; bottomHasLining: boolean } = { topHasLining: false, bottomHasLining: false }) => {
+  createProduct: (productCode: string, image: File, rawMaterials: Item[], lining: { topHasLining: boolean; bottomHasLining: boolean } = { topHasLining: false, bottomHasLining: false }) => {
     const form = new FormData();
     form.append('productCode', productCode);
     form.append('image', image);
+    // Which fabric items this style is made of, as hasTop / hasBottom / hasDupatta = 'true' | 'false'.
+    form.append('hasTop', String(rawMaterials.includes('Top')));
+    form.append('hasBottom', String(rawMaterials.includes('Bottom')));
+    form.append('hasDupatta', String(rawMaterials.includes('Dupatta')));
     form.append('topHasLining', String(lining.topHasLining));
     form.append('bottomHasLining', String(lining.bottomHasLining));
     return post<{ product: ProductSummary }>('/products', form);

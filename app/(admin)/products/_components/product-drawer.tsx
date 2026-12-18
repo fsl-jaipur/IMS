@@ -6,8 +6,9 @@ import { Drawer } from '@/components/ui/drawer';
 import { Checkbox, Field, FieldGroup, Input, describedBy } from '@/components/ui/field';
 import { ImagePicker } from '@/components/ui/image-picker';
 import { ApiError, api, errorMessage } from '@/lib/api';
+import { ITEMS } from '@/lib/constants';
 import { useT } from '@/lib/i18n';
-import type { ProductSummary } from '@/lib/types';
+import type { Item, ProductSummary } from '@/lib/types';
 import {
   PRODUCT_FIELD_ORDER,
   emptyProductForm,
@@ -27,6 +28,7 @@ interface ProductDrawerProps {
 const FIELD_ID: Record<keyof ProductFormErrors, string> = {
   productCode: 'product-code',
   image: 'product-image',
+  rawMaterials: 'product-raw-Top',
 };
 
 /** Register a product: its Product ID and a photo (uploaded to Cloudinary by the backend). */
@@ -48,6 +50,20 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
     if (submitted) setErrors(validateProduct(next, takenCodes).errors ?? {});
   };
 
+  /** Unticking Top / Bottom also clears its lining, since there is nothing to line. */
+  const toggleRawMaterial = (item: Item, on: boolean) => {
+    const rawMaterials = ITEMS.filter((i) => (i === item ? on : values.rawMaterials.includes(i)));
+    const next = {
+      ...values,
+      rawMaterials,
+      topHasLining: rawMaterials.includes('Top') && values.topHasLining,
+      bottomHasLining: rawMaterials.includes('Bottom') && values.bottomHasLining,
+    };
+    setValues(next);
+    setFormError(null);
+    if (submitted) setErrors(validateProduct(next, takenCodes).errors ?? {});
+  };
+
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
@@ -62,7 +78,7 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
 
     setSaving(true);
     try {
-      const { product } = await api.createProduct(result.data.productCode, result.data.image, {
+      const { product } = await api.createProduct(result.data.productCode, result.data.image, result.data.rawMaterials, {
         topHasLining: result.data.topHasLining,
         bottomHasLining: result.data.bottomHasLining,
       });
@@ -127,18 +143,41 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
           />
         </Field>
 
+        <FieldGroup
+          id="product-raw"
+          legend={t('Raw material')}
+          required
+          help={t('Tick the fabric items this product is made of.')}
+          error={err(errors.rawMaterials)}
+        >
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {ITEMS.map((item) => (
+              <Checkbox
+                key={item}
+                id={`product-raw-${item}`}
+                label={t(item)}
+                checked={values.rawMaterials.includes(item)}
+                aria-invalid={Boolean(errors.rawMaterials) || undefined}
+                onChange={(e) => toggleRawMaterial(item, e.target.checked)}
+              />
+            ))}
+          </div>
+        </FieldGroup>
+
         <FieldGroup id="product-lining" legend={t('Lining')} help={t('Cutting cuts a lining part only for items ticked here. It can be changed until that item is cut.')}>
           <div className="flex flex-col gap-2">
             <Checkbox
               id="product-top-lining"
               label={t('Top has lining')}
               checked={values.topHasLining}
+              disabled={!values.rawMaterials.includes('Top')}
               onChange={(e) => update('topHasLining', e.target.checked)}
             />
             <Checkbox
               id="product-bottom-lining"
               label={t('Bottom has lining')}
               checked={values.bottomHasLining}
+              disabled={!values.rawMaterials.includes('Bottom')}
               onChange={(e) => update('bottomHasLining', e.target.checked)}
             />
           </div>
