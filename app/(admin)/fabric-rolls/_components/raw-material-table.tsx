@@ -75,7 +75,6 @@ export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, o
           {ITEMS.map((item) => (
             <TH key={item}>{t(item)}</TH>
           ))}
-          <TH className="text-right">{t('Fabric left')}</TH>
           <TH>
             <span className="sr-only">{t('Actions')}</span>
           </TH>
@@ -105,18 +104,6 @@ export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, o
                 <BundleCell bundle={r.bundles[item]} t={t} />
               </TD>
             ))}
-            <TD className="tabular whitespace-nowrap text-right">
-              {r.status === 'Not received' ? (
-                <span className="text-ink-muted">—</span>
-              ) : (
-                <>
-                  <p className="text-label text-ink">{formatMeters(r.remainingMeters)}</p>
-                  <p className="text-caption text-ink-muted">
-                    {t('{m} used', { m: formatMeters(r.usedMeters) })}
-                  </p>
-                </>
-              )}
-            </TD>
             <TD>
               <div className="flex items-center justify-end gap-1">
                 {canReceive && (

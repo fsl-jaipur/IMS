@@ -13,6 +13,7 @@ import { formatMeters, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import { imageSchema } from './product-form';
+import { LoadingBlock, Spinner } from '@/components/ui/spinner';
 
 interface ProductDetailsDrawerProps {
   open: boolean;
@@ -58,11 +59,11 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
       open={open}
       onClose={onClose}
       title={productCode ?? t('Product')}
-      description={data ? t('Received {date}', { date: formatShortDate(data.product.receivedAt.slice(0, 10)) }) : undefined}
+      description={data && !loading ? t('Received {date}', { date: formatShortDate(data.product.receivedAt.slice(0, 10)) }) : undefined}
       footer={<Button onClick={onClose}>{t('Close')}</Button>}
     >
-      {loading && !data ? (
-        <div aria-busy="true" aria-label={t('Loading')} className="h-40 animate-pulse rounded-md bg-surface-100" />
+      {!productCode || loading ? (
+        <LoadingBlock label={t('Loading')} className="h-40 rounded-md bg-surface-100" />
       ) : error || !data ? (
         <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
           {error ?? t('Product not found.')}
@@ -76,8 +77,9 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
                 <label
                   htmlFor="replace-image"
                   aria-disabled={uploading || undefined}
-                  className="inline-flex h-8 cursor-pointer items-center rounded-md border border-border bg-surface-0 px-3 text-label text-ink hover:bg-surface-100"
+                  className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface-0 px-3 text-label text-ink hover:bg-surface-100"
                 >
+                  {uploading && <Spinner />}
                   {uploading ? t('Uploading…') : t('Replace photo')}
                 </label>
                 <input

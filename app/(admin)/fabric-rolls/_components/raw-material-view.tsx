@@ -143,25 +143,6 @@ export const RawMaterialView = () => {
                 unit={t('m')}
                 note={tn(t, fabric.bundles, '{n} bundle', '{n} bundles')}
               />
-              <StatCard
-                tone="production"
-                label={t('Used in cutting')}
-                value={formatNumber(Math.round(fabric.usedMeters))}
-                unit={t('m')}
-                note={t('Recorded by Cutting')}
-              />
-              <StatCard
-                tone="ok"
-                label={t('Fabric left')}
-                value={formatNumber(Math.round(fabric.remainingMeters))}
-                unit={t('m')}
-                note={
-                  counts['Running low'] > 0
-                    ? tn(t, counts['Running low'], '{n} product running low', '{n} products running low')
-                    : t('Nothing running low')
-                }
-                noteTone={counts['Running low'] > 0 ? 'warn' : 'default'}
-              />
             </section>
           )}
 

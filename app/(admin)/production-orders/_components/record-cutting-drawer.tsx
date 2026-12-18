@@ -115,7 +115,7 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, onClose, onSav
           <Button onClick={onClose} disabled={saving}>
             {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="cutting-form" disabled={saving}>
+          <Button variant="primary" type="submit" form="cutting-form" loading={saving}>
             {saving ? t('Saving…') : t('Save cutting')}
           </Button>
         </>

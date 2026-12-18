@@ -26,6 +26,7 @@ import { toast } from '@/lib/toast-store';
 import type { HistoryEntry } from '@/lib/types';
 import { RecordCuttingDrawer } from './record-cutting-drawer';
 import { SendPiecesDrawer } from './send-pieces-drawer';
+import { LoadingBlock } from '@/components/ui/spinner';
 
 const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching' };
 const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok' } as const;
@@ -126,7 +127,7 @@ export const CuttingView = () => {
           </div>
         </div>
         {products.loading && !products.data ? (
-          <p className="p-4 text-caption text-ink-muted">{t('Loading')}…</p>
+          <LoadingBlock label={t('Loading')} className="p-6" />
         ) : visibleProducts.length === 0 ? (
           <p className="p-4 text-caption text-ink-muted">{t('No products match')}</p>
         ) : (
@@ -173,7 +174,10 @@ export const CuttingView = () => {
               />
             </Card>
           ) : (
-            <div aria-busy="true" aria-label={t('Loading')} className="h-96 animate-pulse rounded-lg bg-surface-100" />
+            <div aria-busy="true" aria-label={t('Loading')} className="relative h-96 rounded-lg bg-surface-100">
+              <div className="absolute inset-0 animate-pulse rounded-lg bg-surface-100" />
+              <LoadingBlock label={t('Loading')} className="relative h-full" />
+            </div>
           )
         ) : (
           <>

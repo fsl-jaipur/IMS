@@ -86,7 +86,7 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
           <Button onClick={onClose} disabled={saving}>
             {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="product-form" disabled={saving}>
+          <Button variant="primary" type="submit" form="product-form" loading={saving}>
             {saving ? t('Uploading…') : t('Add product')}
           </Button>
         </>

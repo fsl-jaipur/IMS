@@ -97,8 +97,8 @@ export const LoginForm = () => {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </Field>
-            <Button variant="primary" type="submit" disabled={busy} className="mt-1 w-full">
-              <LogIn aria-hidden size={16} strokeWidth={1.8} />
+            <Button variant="primary" type="submit" loading={busy} className="mt-1 w-full">
+              {!busy && <LogIn aria-hidden size={16} strokeWidth={1.8} />}
               {busy ? 'Logging in…' : 'Log in'}
             </Button>
           </form>

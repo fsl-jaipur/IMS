@@ -94,7 +94,7 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
           <Button onClick={onClose} disabled={saving}>
             {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="receive-form" disabled={saving}>
+          <Button variant="primary" type="submit" form="receive-form" loading={saving}>
             {saving ? t('Saving…') : t('Save delivery')}
           </Button>
         </>

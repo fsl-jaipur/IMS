@@ -1,5 +1,6 @@
 import { forwardRef, type ButtonHTMLAttributes } from 'react';
 import { cn } from '@/lib/cn';
+import { Spinner } from './spinner';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 type Size = 'md' | 'sm';
@@ -7,6 +8,8 @@ type Size = 'md' | 'sm';
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
+  /** Shows a spinner in front of the label and disables the button. */
+  loading?: boolean;
 }
 
 const VARIANTS: Record<Variant, string> = {
@@ -22,10 +25,12 @@ const SIZES: Record<Size, string> = {
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ variant = 'secondary', size = 'md', type = 'button', className, ...props }, ref) => (
+  ({ variant = 'secondary', size = 'md', type = 'button', loading = false, disabled, className, children, ...props }, ref) => (
     <button
       ref={ref}
       type={type}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
       className={cn(
         'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md text-label transition-colors disabled:cursor-not-allowed disabled:opacity-50',
         VARIANTS[variant],
@@ -33,7 +38,10 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         className,
       )}
       {...props}
-    />
+    >
+      {loading && <Spinner />}
+      {children}
+    </button>
   ),
 );
 Button.displayName = 'Button';

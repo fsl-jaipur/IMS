@@ -11,6 +11,7 @@ import { ROLE_LABEL, ROLE_STAGE, STAGE_NAME } from '@/lib/constants';
 import { formatPhone, initials } from '@/lib/format';
 import { useT, type T } from '@/lib/i18n';
 import type { Tone, User } from '@/lib/types';
+import { Spinner } from '@/components/ui/spinner';
 
 const AVATAR = [
   'bg-fabric-50 text-fabric-700',
@@ -176,7 +177,7 @@ export const ManagersTable = ({
                       disabled={busyId === m.userId}
                       onClick={() => onAskRemove(m)}
                     >
-                      <UserX size={16} strokeWidth={1.8} />
+                      {busyId === m.userId ? <Spinner label={t('Saving…')} /> : <UserX size={16} strokeWidth={1.8} />}
                     </IconButton>
                   )
                 ) : (
@@ -186,7 +187,7 @@ export const ManagersTable = ({
                     disabled={busyId === m.userId}
                     onClick={() => onReactivate(m)}
                   >
-                    <RotateCcw size={16} strokeWidth={1.8} />
+                    {busyId === m.userId ? <Spinner label={t('Saving…')} /> : <RotateCcw size={16} strokeWidth={1.8} />}
                   </IconButton>
                 )}
               </div>

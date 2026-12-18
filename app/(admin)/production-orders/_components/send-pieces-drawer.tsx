@@ -79,7 +79,7 @@ export const SendPiecesDrawer = ({ open, productCode, lines, onClose, onSaved }:
           <Button onClick={onClose} disabled={saving}>
             {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="send-form" disabled={saving}>
+          <Button variant="primary" type="submit" form="send-form" loading={saving}>
             {saving ? t('Saving…') : total > 0 ? t('Send {n} pieces', { n: formatNumber(total) }) : t('Send pieces')}
           </Button>
         </>

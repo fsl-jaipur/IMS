@@ -105,7 +105,7 @@ export const ManagerDrawer = ({ open, manager, managers, currentUserId, onClose,
           <Button onClick={onClose} disabled={saving}>
             {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="manager-form" disabled={saving}>
+          <Button variant="primary" type="submit" form="manager-form" loading={saving}>
             {saving ? t('Saving…') : isNew ? t('Add manager') : t('Save changes')}
           </Button>
         </>
