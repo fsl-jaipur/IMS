@@ -3,16 +3,24 @@ import { API_URL } from './constants';
 import { serverMessage, translate, type Lang } from './i18n';
 import { currentLang } from './i18n/current-lang';
 import type {
+  Assignment,
   AuthUser,
   Bundle,
-  CuttingEntry,
+  CuttingPart,
+  CuttingRequest,
+  Employee,
+  EmployeeType,
   HistoryEntry,
   Overview,
   ProductDetail,
+  ProductInfo,
   ProductSummary,
   QtyEntry,
   ReceiveBundle,
+  Rejection,
+  RejectEntry,
   Role,
+  SizeRow,
   User,
 } from './types';
 
@@ -47,6 +55,12 @@ type Body = Record<string, unknown> | FormData;
 
 /** SQL Server BIGINT ids arrive as strings; the app compares them as numbers. */
 const normalizeUser = (u: User): User => ({ ...u, userId: Number(u.userId) });
+const normalizeSize = (s: SizeRow): SizeRow => ({
+  ...s,
+  sizeId: Number(s.sizeId),
+  isActive: Boolean(s.isActive),
+  piecesInProduction: Number(s.piecesInProduction) || 0,
+});
 
 async function request<T>(method: string, path: string, body?: Body, extraHeaders?: Record<string, string>): Promise<T> {
   const loggedIn = Boolean(useAuthStore.getState().user);
@@ -80,6 +94,15 @@ const post = <T>(path: string, body?: Body, headers?: Record<string, string>) =>
 const patch = <T>(path: string, body: Body) => request<T>('PATCH', path, body);
 const put = <T>(path: string, body: Body) => request<T>('PUT', path, body);
 const enc = encodeURIComponent;
+/** The backend's largest page for GET /products. */
+const PRODUCTS_PAGE_SIZE = 100;
+
+/** Filters of GET /dashboard/rejections. Dates are yyyy-mm-dd and include the whole day. */
+export interface RejectionFilters {
+  productCode?: string | null;
+  from?: string;
+  to?: string;
+}
 
 export const api = {
   /* auth */
@@ -96,17 +119,33 @@ export const api = {
   },
 
   /* products */
-  listProducts: (search?: string) =>
-    get<{ total: number; products: ProductSummary[] }>(
-      `/products?pageSize=100${search ? `&search=${enc(search)}` : ''}`,
-    ),
-  getProduct: (productCode: string) => get<ProductDetail>(`/products/${enc(productCode)}`),
-  createProduct: (productCode: string, image: File) => {
+  /** Every product: the backend sends at most 100 per page, so the other pages are fetched too. */
+  listProducts: async (search?: string) => {
+    const query = (page: number) =>
+      `/products?page=${page}&pageSize=${PRODUCTS_PAGE_SIZE}${search ? `&search=${enc(search)}` : ''}`;
+    type Page = { total: number; products: ProductSummary[] };
+    const first = await get<Page>(query(1));
+    const pages = Math.ceil(first.total / PRODUCTS_PAGE_SIZE);
+    if (pages <= 1) return first;
+    const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get<Page>(query(i + 2))));
+    return { total: first.total, products: [first, ...rest].flatMap((p) => p.products) };
+  },
+  getProduct: async (productCode: string) => {
+    const r = await get<ProductDetail>(`/products/${enc(productCode)}`);
+    return { ...r, cuttingParts: r.cuttingParts ?? [] };
+  },
+  /** Lining is set per style: when on, Cutting also cuts a lining part for that item. */
+  createProduct: (productCode: string, image: File, lining: { topHasLining: boolean; bottomHasLining: boolean } = { topHasLining: false, bottomHasLining: false }) => {
     const form = new FormData();
     form.append('productCode', productCode);
     form.append('image', image);
+    form.append('topHasLining', String(lining.topHasLining));
+    form.append('bottomHasLining', String(lining.bottomHasLining));
     return post<{ product: ProductSummary }>('/products', form);
   },
+  /** Turn lining on or off; refused once that item has been cut. */
+  updateProductLining: (productCode: string, body: { topHasLining?: boolean; bottomHasLining?: boolean }) =>
+    patch<{ product: ProductInfo; cuttingParts: CuttingPart[] }>(`/products/${enc(productCode)}`, body),
   replaceProductImage: (productCode: string, image: File) => {
     const form = new FormData();
     form.append('image', image);
@@ -128,12 +167,50 @@ export const api = {
     ),
 
   /* departments */
-  /** Pieces cut (and rejected, with a reason) per item + size, with the fabric used. */
-  recordCutting: (productCode: string, entries: CuttingEntry[], requestKey: string) =>
-    post<unknown>(`/production/${enc(productCode)}/cutting`, { entries }, { 'Idempotency-Key': requestKey }),
-  /** Send finished pieces to the next department (stage path: cutting | stitching | hand-job). */
+  /** Parts cut (and rejected, with a reason) with no size, and the fabric used per bundle. */
+  recordCutting: (productCode: string, body: CuttingRequest, requestKey: string) =>
+    post<unknown>(`/production/${enc(productCode)}/cutting`, { ...body }, { 'Idempotency-Key': requestKey }),
+  /** Send finished pieces to the next department (stage path: cutting | stitching | job-work). */
   transferPieces: (productCode: string, stagePath: string, entries: QtyEntry[], requestKey: string) =>
     post<unknown>(`/production/${enc(productCode)}/${stagePath}/transfer`, { entries }, { 'Idempotency-Key': requestKey }),
+  /** Receive pieces the previous department sent (stitching | job-work | finishing). */
+  receivePieces: (productCode: string, stagePath: string, entries: QtyEntry[], requestKey: string) =>
+    post<unknown>(`/production/${enc(productCode)}/${stagePath}/receive`, { entries }, { 'Idempotency-Key': requestKey }),
+  /** Reject pieces that are not with a worker, each line with a reason. */
+  rejectPieces: (productCode: string, stagePath: string, entries: RejectEntry[], requestKey: string) =>
+    post<unknown>(`/production/${enc(productCode)}/${stagePath}/reject`, { entries }, { 'Idempotency-Key': requestKey }),
+  /** Finishing: mark pieces finished and packed. */
+  completePieces: (productCode: string, entries: QtyEntry[], requestKey: string) =>
+    post<unknown>(`/production/${enc(productCode)}/finishing/complete`, { entries }, { 'Idempotency-Key': requestKey }),
+  listAssignments: async (productCode: string, stagePath: string) => {
+    const r = await get<{ assignments: Assignment[] }>(`/production/${enc(productCode)}/${stagePath}/assignments`);
+    return r.assignments.map((a) => ({
+      ...a,
+      assignmentId: Number(a.assignmentId),
+      employeeId: a.employeeId == null ? null : Number(a.employeeId),
+    }));
+  },
+  /** Give pieces to a worker (Stitching needs a tailor; Job Work may leave the worker empty). */
+  assignPieces: (
+    productCode: string,
+    stagePath: string,
+    body: { item: string; size: string; employeeId?: number; qty: number },
+    requestKey: string,
+  ) => post<unknown>(`/production/${enc(productCode)}/${stagePath}/assignments`, body, { 'Idempotency-Key': requestKey }),
+  /** Add finished and/or rejected pieces to a worker's assignment. */
+  updateAssignment: (
+    assignmentId: number,
+    body: { completedQty: number; rejectedQty: number; reason?: string },
+    requestKey: string,
+  ) => request<unknown>('PATCH', `/assignments/${assignmentId}`, body, { 'Idempotency-Key': requestKey }),
+  listEmployees: async (type: EmployeeType) => {
+    const r = await get<{ employees: Employee[] }>(`/employees?type=${type}`);
+    return r.employees.map((e) => ({ ...e, employeeId: Number(e.employeeId), isActive: Boolean(e.isActive) }));
+  },
+  createEmployee: async (body: { employeeName: string; employeeCode?: string; employeeType: EmployeeType }) => {
+    const r = await post<{ employee: Employee }>('/employees', body);
+    return { ...r.employee, employeeId: Number(r.employee.employeeId) };
+  },
   history: async (productCode: string, limit = 200) => {
     const r = await get<{ history: HistoryEntry[] }>(`/production/${enc(productCode)}/history?limit=${limit}`);
     return r.history.map((h) => ({ ...h, id: Number(h.id) }));
@@ -151,9 +228,29 @@ export const api = {
     body: Partial<{ fullName: string; phone: string; password: string; role: Role; isActive: boolean }>,
   ) => normalizeUser((await patch<{ user: User }>(`/users/${id}`, body)).user),
 
+  /* sizes (used from Stitching on) */
+  lookups: () => get<{ sizes: { id: number; name: string }[] }>('/lookups'),
+  listSizes: async () => {
+    const r = await get<{ sizes: SizeRow[] }>('/sizes');
+    return r.sizes.map(normalizeSize);
+  },
+  createSize: async (name: string) => normalizeSize((await post<{ size: SizeRow }>('/sizes', { name })).size),
+  setSizeShown: async (sizeId: number, isActive: boolean) =>
+    normalizeSize((await patch<{ size: SizeRow }>(`/sizes/${sizeId}`, { isActive })).size),
+
   /* dashboard */
   overview: (productCode?: string | null) =>
     get<Overview>(`/dashboard/overview${productCode ? `?productCode=${enc(productCode)}` : ''}`),
+  /** Every rejection with its reason (Admin and Account manager). The department is filtered on screen. */
+  rejections: async ({ productCode, from, to }: RejectionFilters = {}) => {
+    const params = new URLSearchParams();
+    if (productCode) params.set('productCode', productCode);
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    const qs = params.toString();
+    const r = await get<{ rejections: Rejection[] }>(`/dashboard/rejections${qs ? `?${qs}` : ''}`);
+    return r.rejections;
+  },
 };
 
 /** URL of the live-update stream. Open it with `withCredentials: true` so the login cookie is sent. */

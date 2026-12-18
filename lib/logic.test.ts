@@ -5,7 +5,7 @@ import type { User } from './types';
 const progress = (p: Partial<Parameters<typeof furthestStage>[0]>) => ({
   cut: 0,
   inStitching: 0,
-  inHandJob: 0,
+  inJobWork: 0,
   inFinishing: 0,
   packedReady: 0,
   ...p,
@@ -19,9 +19,9 @@ describe('furthestStage', () => {
   it('follows the furthest department with pieces', () => {
     expect(furthestStage(progress({ cut: 10 }))).toBe(0);
     expect(furthestStage(progress({ cut: 10, inStitching: 4 }))).toBe(1);
-    expect(furthestStage(progress({ cut: 10, inStitching: 4, inHandJob: 1 }))).toBe(2);
+    expect(furthestStage(progress({ cut: 10, inStitching: 4, inJobWork: 1 }))).toBe(2);
     expect(furthestStage(progress({ cut: 10, packedReady: 3 }))).toBe(3);
-    expect(stageLabel(2)).toBe('Hand Job');
+    expect(stageLabel(2)).toBe('Job Work');
   });
 });
 
@@ -75,8 +75,18 @@ describe('roles', () => {
     });
     expect(uncoveredStages([user('ADMIN'), user('CUTTING_MANAGER'), user('STITCHING_MANAGER', false)])).toEqual([
       'STITCHING',
-      'HAND_JOB',
+      'JOB_WORK',
       'FINISHING',
     ]);
+  });
+});
+
+describe('isKnownRole', () => {
+  it('accepts current roles and refuses the old Hand Job and Hand Work roles', async () => {
+    const { isKnownRole } = await import('./constants');
+    expect(isKnownRole('JOB_WORK_MANAGER')).toBe(true);
+    expect(isKnownRole('HAND_JOB_MANAGER')).toBe(false);
+    expect(isKnownRole('HAND_WORK_MANAGER')).toBe(false);
+    expect(isKnownRole(undefined)).toBe(false);
   });
 });

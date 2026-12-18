@@ -4,11 +4,12 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
+import { Checkbox } from '@/components/ui/field';
 import { ProductImage } from '@/components/ui/product-image';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useApiData } from '@/hooks/use-api-data';
 import { api, errorMessage } from '@/lib/api';
-import { STAGES } from '@/lib/constants';
+import { PARTS, STAGES } from '@/lib/constants';
 import { formatMeters, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
@@ -29,7 +30,25 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
     [productCode],
   );
   const [uploading, setUploading] = useState(false);
+  /** The box the user just changed shows its new state while it is saved. */
+  const [pendingLining, setPendingLining] = useState<{ item: 'Top' | 'Bottom'; on: boolean } | null>(null);
   const t = useT();
+
+  /** An item's lining can change only until that item has been cut. */
+  const itemCut = (item: 'Top' | 'Bottom') => (data?.cuttingParts ?? []).some((p) => p.item === item && p.cut + p.rejected > 0);
+  const setLining = async (item: 'Top' | 'Bottom', on: boolean) => {
+    if (!productCode) return;
+    setPendingLining({ item, on });
+    try {
+      await api.updateProductLining(productCode, item === 'Top' ? { topHasLining: on } : { bottomHasLining: on });
+      await reload();
+      toast(() => tNow(on ? '{item} lining turned on' : '{item} lining turned off', { item: tNow(item) }));
+    } catch (err) {
+      toast(() => errorMessage(err));
+    } finally {
+      setPendingLining(null);
+    }
+  };
 
   const replaceImage = async (file: File | null) => {
     if (!file || !productCode) return;
@@ -51,7 +70,9 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
     }
   };
 
-  const stagesWithRows = STAGES.map((s) => ({ ...s, rows: data?.stages.filter((r) => r.stage === s.code) ?? [] }));
+  const stagesWithRows = STAGES.filter((s) => s.code !== 'CUTTING').map((s) => ({ ...s, rows: data?.stages.filter((r) => r.stage === s.code) ?? [] }));
+  const cutParts = (data?.cuttingParts ?? []).filter((p) => p.required || p.cut + p.rejected > 0);
+  const cutSets = data?.stages.filter((r) => r.stage === 'CUTTING' && !r.size) ?? [];
 
   return (
     <Drawer
@@ -95,6 +116,38 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
             )}
           </section>
 
+          <section aria-labelledby="lining-title">
+            <h3 id="lining-title" className="text-heading text-ink">
+              {t('Lining')}
+            </h3>
+            {canEdit ? (
+              <div className="mt-2 flex flex-col gap-2">
+                {(['Top', 'Bottom'] as const).map((item) => {
+                  const saved = item === 'Top' ? data.product.topHasLining : data.product.bottomHasLining;
+                  const on = pendingLining?.item === item ? pendingLining.on : saved;
+                  const locked = itemCut(item);
+                  return (
+                    <Checkbox
+                      key={item}
+                      id={`lining-${item}`}
+                      label={t('{item} has lining', { item: t(item) })}
+                      help={locked ? t('{item} has already been cut, so this cannot change.', { item: t(item) }) : undefined}
+                      checked={!!on}
+                      disabled={locked || pendingLining !== null}
+                      onChange={(e) => void setLining(item, e.target.checked)}
+                    />
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="mt-1 text-body text-ink">
+                {data.product.topHasLining || data.product.bottomHasLining
+                  ? [data.product.topHasLining && t('Top has lining'), data.product.bottomHasLining && t('Bottom has lining')].filter(Boolean).join(' · ')
+                  : t('No lining')}
+              </p>
+            )}
+          </section>
+
           <section aria-labelledby="bundles-title">
             <h3 id="bundles-title" className="text-heading text-ink">
               {t('Fabric bundles')}
@@ -132,6 +185,42 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
             )}
           </section>
 
+          <section aria-labelledby="stage-CUTTING">
+            <h3 id="stage-CUTTING" className="flex items-center gap-2 text-heading text-ink">
+              {t('Cutting')}
+              {cutParts.every((p) => p.cut + p.rejected === 0) && <Badge tone="muted">{t('Not started')}</Badge>}
+            </h3>
+            {cutParts.some((p) => p.cut + p.rejected > 0) && (
+              <Table label={t('Parts cut')} className="mt-2 rounded-md border border-border">
+                <THead>
+                  <tr>
+                    <TH>{t('Part')}</TH>
+                    <TH className="text-right">{t('Cut')}</TH>
+                    <TH className="text-right">{t('Rej.')}</TH>
+                  </tr>
+                </THead>
+                <TBody>
+                  {cutParts
+                    .sort((a, b) => PARTS.findIndex((x) => x.part === a.part) - PARTS.findIndex((x) => x.part === b.part))
+                    .map((p) => (
+                      <TR key={p.part}>
+                        <TD className="whitespace-nowrap text-label">{t(p.part)}</TD>
+                        <TD className="tabular text-right">{formatNumber(p.cut)}</TD>
+                        <TD className={`tabular text-right ${p.rejected > 0 ? 'text-danger' : ''}`}>{formatNumber(p.rejected)}</TD>
+                      </TR>
+                    ))}
+                </TBody>
+              </Table>
+            )}
+            {cutSets.length > 0 && (
+              <p className="mt-2 text-caption text-ink-muted">
+                {cutSets
+                  .map((r) => t('{item}: {n} complete sets, {sent} sent', { item: t(r.item), n: formatNumber(r.processed), sent: formatNumber(r.transferred) }))
+                  .join(' · ')}
+              </p>
+            )}
+          </section>
+
           {stagesWithRows.map((stage) => (
             <section key={stage.code} aria-labelledby={`stage-${stage.code}`}>
               <h3 id={`stage-${stage.code}`} className="flex items-center gap-2 text-heading text-ink">
@@ -143,7 +232,7 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
                   <THead>
                     <tr>
                       <TH>{t('Item')}</TH>
-                      <TH className="text-right">{stage.code === 'CUTTING' ? t('Cut') : t('In')}</TH>
+                      <TH className="text-right">{t('In')}</TH>
                       <TH className="text-right">{stage.code === 'FINISHING' ? t('Packed') : t('Done')}</TH>
                       <TH className="text-right">{t('Rej.')}</TH>
                       <TH className="text-right">{stage.code === 'FINISHING' ? t('Left') : t('Sent')}</TH>
@@ -151,11 +240,11 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
                   </THead>
                   <TBody>
                     {stage.rows.map((r) => (
-                      <TR key={`${r.item}-${r.size}`}>
+                      <TR key={`${r.item}-${r.size ?? 'none'}`}>
                         <TD className="whitespace-nowrap text-label">
-                          {t(r.item)} {r.size}
+                          {t(r.item)} {r.size ?? <span className="font-normal text-ink-muted">{t('no size yet')}</span>}
                         </TD>
-                        <TD className="tabular text-right">{formatNumber(r.received)}</TD>
+                        <TD className="tabular text-right">{formatNumber(r.received - (r.sizedOut ?? 0))}</TD>
                         <TD className="tabular text-right">{formatNumber(r.processed)}</TD>
                         <TD className={`tabular text-right ${r.rejected > 0 ? 'text-danger' : ''}`}>{formatNumber(r.rejected)}</TD>
                         <TD className="tabular text-right">

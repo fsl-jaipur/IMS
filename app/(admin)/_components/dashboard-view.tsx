@@ -14,9 +14,10 @@ import { formatLongDate } from '@/lib/format';
 import { tn, useT } from '@/lib/i18n';
 import { canSeeDashboard, homeFor } from '@/lib/logic';
 import { AttentionList } from './attention-list';
-import { CutBySize } from './cut-by-size';
+import { CutByPart } from './cut-by-part';
 import { DashboardStats } from './dashboard-stats';
 import { FabricStock } from './fabric-stock';
+import { PiecesBySize } from './pieces-by-size';
 import { ProductPicker } from './product-picker';
 import { ProductionFlow } from './production-flow';
 import { ProductsInProduction } from './products-in-production';
@@ -104,8 +105,11 @@ const Dashboard = () => {
           <div className="flex min-w-0 flex-col gap-6">
             <ProductsInProduction products={all.products} selectedCode={data.selectedCode} onSelect={data.select} />
             <div className="grid min-w-0 gap-6 xl:grid-cols-2">
-              <CutBySize rows={focus.cutBySize} />
-              <WorkersCard tailors={focus.tailors} handJob={focus.handJobWorkers} />
+              <CutByPart parts={focus.cutByPart ?? []} sets={focus.cutSets ?? []} />
+              <div className="flex min-w-0 flex-col gap-6">
+                <PiecesBySize rows={focus.bySize ?? []} />
+                <WorkersCard tailors={focus.tailors} jobWork={focus.jobWorkWorkers} />
+              </div>
             </div>
           </div>
           <div className="grid min-w-0 content-start gap-6 md:grid-cols-2 2xl:grid-cols-1">

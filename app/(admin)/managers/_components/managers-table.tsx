@@ -152,7 +152,7 @@ export const ManagersTable = ({
                 </div>
               </div>
             </TD>
-            <TD className="whitespace-nowrap">{t(ROLE_LABEL[m.role])}</TD>
+            <TD className="whitespace-nowrap">{ROLE_LABEL[m.role] ? t(ROLE_LABEL[m.role]) : m.role}</TD>
             <TD>
               <Badge tone={a.tone} dot={false}>
                 {a.label}

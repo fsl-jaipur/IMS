@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
-import { Field, Input, describedBy } from '@/components/ui/field';
+import { Checkbox, Field, FieldGroup, Input, describedBy } from '@/components/ui/field';
 import { ImagePicker } from '@/components/ui/image-picker';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { useT } from '@/lib/i18n';
@@ -24,7 +24,7 @@ interface ProductDrawerProps {
   onSaved: (product: ProductSummary) => void;
 }
 
-const FIELD_ID: Record<keyof ProductFormValues, string> = {
+const FIELD_ID: Record<keyof ProductFormErrors, string> = {
   productCode: 'product-code',
   image: 'product-image',
 };
@@ -62,7 +62,10 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
 
     setSaving(true);
     try {
-      const { product } = await api.createProduct(result.data.productCode, result.data.image);
+      const { product } = await api.createProduct(result.data.productCode, result.data.image, {
+        topHasLining: result.data.topHasLining,
+        bottomHasLining: result.data.bottomHasLining,
+      });
       onSaved({ ...product, totalCut: 0, totalRejected: 0, packedReady: 0 });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -123,6 +126,23 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
             onChange={(file) => update('image', file)}
           />
         </Field>
+
+        <FieldGroup id="product-lining" legend={t('Lining')} help={t('Cutting cuts a lining part only for items ticked here. It can be changed until that item is cut.')}>
+          <div className="flex flex-col gap-2">
+            <Checkbox
+              id="product-top-lining"
+              label={t('Top has lining')}
+              checked={values.topHasLining}
+              onChange={(e) => update('topHasLining', e.target.checked)}
+            />
+            <Checkbox
+              id="product-bottom-lining"
+              label={t('Bottom has lining')}
+              checked={values.bottomHasLining}
+              onChange={(e) => update('bottomHasLining', e.target.checked)}
+            />
+          </div>
+        </FieldGroup>
 
         {formError !== null && (
           <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">

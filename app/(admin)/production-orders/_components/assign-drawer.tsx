@@ -1,0 +1,303 @@
+'use client';
+
+import { UserPlus } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import { Drawer } from '@/components/ui/drawer';
+import { Field, Input, Select, describedBy } from '@/components/ui/field';
+import { api, errorMessage } from '@/lib/api';
+import type { LineKey } from '@/lib/cutting';
+import { validateAssign, validateWorker, type AssignErrors, type AssignValues, type DeptConfig, type DeptLine } from '@/lib/departments';
+import { formatNumber } from '@/lib/format';
+import { useT } from '@/lib/i18n';
+import type { Employee, Size } from '@/lib/types';
+import type { Msg } from '@/lib/cutting';
+import { newRequestKey, tm } from './msg';
+
+interface AssignDrawerProps {
+  open: boolean;
+  config: DeptConfig;
+  productCode: string;
+  /** Lines with pieces waiting to be given to a worker (Stitching: the no-size lines). */
+  lines: DeptLine[];
+  /** Sizes to choose from when the size is picked here (Stitching). */
+  sizes?: Size[];
+  onClose: () => void;
+  onSaved: (pieces: number, workerName: string | null) => void;
+}
+
+const LABELS = {
+  STITCHING: { title: 'Assign to tailor · {code}', worker: 'Tailor', add: 'Add a tailor', none: 'Choose a tailor' },
+  JOB_WORK: { title: 'Assign to worker · {code}', worker: 'Worker', add: 'Add a worker', none: 'No specific worker' },
+  FINISHING: { title: '', worker: '', add: '', none: '' },
+} as const;
+
+/**
+ * Give pieces of one item + size to a worker. In Stitching the pieces have no size yet, so the size is chosen here.
+ * A new worker can be added on the spot.
+ */
+export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onClose, onSaved }: AssignDrawerProps) => {
+  const t = useT();
+  const L = LABELS[config.code];
+  const pickSize = !!config.sizeOnAssign;
+  const [values, setValues] = useState<AssignValues>({ line: lines.length === 1 ? lines[0].key : '', size: '', employeeId: '', qty: '' });
+  const [errors, setErrors] = useState<AssignErrors>({});
+  const [formError, setFormError] = useState<unknown>(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const requestKey = useRef(newRequestKey());
+
+  const [workers, setWorkers] = useState<Employee[] | null>(null);
+  const [workersError, setWorkersError] = useState<unknown>(null);
+  const [adding, setAdding] = useState(false);
+  const [newWorker, setNewWorker] = useState({ name: '', code: '' });
+  const [workerErrors, setWorkerErrors] = useState<Partial<Record<'name' | 'code', Msg>>>({});
+  const [addError, setAddError] = useState<unknown>(null);
+  const [savingWorker, setSavingWorker] = useState(false);
+
+  useEffect(() => {
+    if (!open || workers) return;
+    api
+      .listEmployees(config.workerType!)
+      .then(setWorkers)
+      .catch(setWorkersError);
+  }, [open, workers, config.workerType]);
+
+  const chosen = lines.find((l) => l.key === values.line);
+  const check = (v: AssignValues) => validateAssign(v, lines, !!config.workerRequired, pickSize, sizes);
+
+  const change = (next: AssignValues) => {
+    setValues(next);
+    setFormError(null);
+    requestKey.current = newRequestKey();
+    if (submitted) setErrors(check(next).errors ?? {});
+  };
+
+  const addWorker = async () => {
+    const e = validateWorker(newWorker.name, newWorker.code);
+    setWorkerErrors(e);
+    if (Object.keys(e).length) {
+      document.getElementById(e.name ? 'new-worker-name' : 'new-worker-code')?.focus();
+      return;
+    }
+    setSavingWorker(true);
+    setAddError(null);
+    try {
+      const created = await api.createEmployee({
+        employeeName: newWorker.name.trim(),
+        employeeType: config.workerType!,
+        ...(newWorker.code.trim() ? { employeeCode: newWorker.code.trim() } : {}),
+      });
+      setWorkers((w) => [...(w ?? []), created].sort((a, b) => a.employeeName.localeCompare(b.employeeName)));
+      change({ ...values, employeeId: String(created.employeeId) });
+      setAdding(false);
+      setNewWorker({ name: '', code: '' });
+      setTimeout(() => document.getElementById('assign-worker')?.focus(), 0);
+    } catch (err) {
+      setAddError(err);
+    } finally {
+      setSavingWorker(false);
+    }
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving) return;
+    setSubmitted(true);
+    const result = check(values);
+    if (result.errors) {
+      setErrors(result.errors);
+      const first = (['line', 'size', 'employeeId', 'qty'] as const).find((k) => result.errors[k]);
+      document.getElementById({ line: 'assign-line', size: 'assign-size', employeeId: 'assign-worker', qty: 'assign-qty' }[first!])?.focus();
+      return;
+    }
+    setErrors({});
+    setSaving(true);
+    try {
+      await api.assignPieces(productCode, config.path, result.body, requestKey.current);
+      const name = workers?.find((w) => w.employeeId === result.body.employeeId)?.employeeName ?? null;
+      onSaved(result.body.qty, name);
+    } catch (e) {
+      setFormError(e);
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Drawer
+      open={open}
+      onClose={saving ? () => undefined : onClose}
+      title={t(L.title, { code: productCode })}
+      description={
+        pickSize
+          ? t('Choose the item and the size the tailor will stitch. From here on these pieces are counted in that size.')
+          : t('Give pieces of one item and size to a worker. You record their finished pieces later.')
+      }
+      footer={
+        <>
+          <Button onClick={onClose} disabled={saving}>
+            {t('Cancel')}
+          </Button>
+          <Button variant="primary" type="submit" form="assign-form" disabled={saving || adding}>
+            {saving ? t('Saving…') : t('Assign pieces')}
+          </Button>
+        </>
+      }
+    >
+      <form id="assign-form" noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <Field id="assign-line" label={pickSize ? t('Item') : t('Item and size')} required error={tm(t, errors.line)}>
+          <Select
+            id="assign-line"
+            value={values.line}
+            invalid={Boolean(errors.line)}
+            aria-required="true"
+            aria-describedby={describedBy('assign-line', undefined, tm(t, errors.line))}
+            onChange={(e) => change({ ...values, line: e.target.value as LineKey | '' })}
+          >
+            <option value="">{t('Choose')}</option>
+            {lines.map((l) => (
+              <option key={l.key} value={l.key}>
+                {l.size
+                  ? t('{item} {size} · {n} waiting', { item: t(l.item), size: l.size, n: formatNumber(l.notAssigned) })
+                  : t('{item} · {n} waiting', { item: t(l.item), n: formatNumber(l.notAssigned) })}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
+        {pickSize && (
+          <Field id="assign-size" label={t('Size')} required help={t('Sizes are chosen here, not in Cutting.')} error={tm(t, errors.size)}>
+            <Select
+              id="assign-size"
+              value={values.size}
+              invalid={Boolean(errors.size)}
+              aria-required="true"
+              aria-describedby={describedBy('assign-size', true, tm(t, errors.size))}
+              onChange={(e) => change({ ...values, size: e.target.value })}
+            >
+              <option value="">{t('Choose')}</option>
+              {sizes.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
+
+        <div>
+          <Field
+            id="assign-worker"
+            label={t(L.worker)}
+            required={config.workerRequired}
+            optional={!config.workerRequired}
+            error={tm(t, errors.employeeId)}
+          >
+            <Select
+              id="assign-worker"
+              value={values.employeeId}
+              invalid={Boolean(errors.employeeId)}
+              disabled={!workers}
+              aria-describedby={describedBy('assign-worker', undefined, tm(t, errors.employeeId))}
+              onChange={(e) => change({ ...values, employeeId: e.target.value })}
+            >
+              <option value="">{workers ? t(L.none) : t('Loading')}</option>
+              {(workers ?? []).map((w) => (
+                <option key={w.employeeId} value={String(w.employeeId)}>
+                  {w.employeeCode ? `${w.employeeName} (${w.employeeCode})` : w.employeeName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {workersError !== null && <p className="mt-1 text-caption text-danger">{errorMessage(workersError)}</p>}
+          {workers && workers.length === 0 && !adding && (
+            <p className="mt-1 text-caption text-ink-muted">{t('No workers yet. Add the first one.')}</p>
+          )}
+          {!adding ? (
+            <Button size="sm" className="mt-2" onClick={() => setAdding(true)}>
+              <UserPlus aria-hidden size={16} strokeWidth={1.8} />
+              {t(L.add)}
+            </Button>
+          ) : (
+            <div className="mt-3 rounded-md border border-border bg-surface-50 p-3">
+              <p className="mb-2 text-label text-ink">{t(L.add)}</p>
+              <div className="grid gap-2 sm:grid-cols-[1fr_140px]">
+                <Field id="new-worker-name" label={t('Name')} required error={tm(t, workerErrors.name)}>
+                  <Input
+                    id="new-worker-name"
+                    autoComplete="off"
+                    maxLength={150}
+                    value={newWorker.name}
+                    invalid={Boolean(workerErrors.name)}
+                    aria-describedby={describedBy('new-worker-name', undefined, tm(t, workerErrors.name))}
+                    onChange={(e) => setNewWorker({ ...newWorker, name: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void addWorker();
+                      }
+                    }}
+                  />
+                </Field>
+                <Field id="new-worker-code" label={t('Worker code')} optional error={tm(t, workerErrors.code)}>
+                  <Input
+                    id="new-worker-code"
+                    autoComplete="off"
+                    maxLength={50}
+                    placeholder={t('e.g. T-12')}
+                    value={newWorker.code}
+                    invalid={Boolean(workerErrors.code)}
+                    onChange={(e) => setNewWorker({ ...newWorker, code: e.target.value })}
+                  />
+                </Field>
+              </div>
+              {addError !== null && <p className="mt-1 text-caption text-danger">{errorMessage(addError)}</p>}
+              <div className="mt-2 flex gap-2">
+                <Button size="sm" variant="primary" onClick={() => void addWorker()} disabled={savingWorker}>
+                  {savingWorker ? t('Saving…') : t('Save worker')}
+                </Button>
+                <Button size="sm" onClick={() => setAdding(false)} disabled={savingWorker}>
+                  {t('Cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <Field
+          id="assign-qty"
+          label={t('Pieces to give')}
+          required
+          help={chosen ? t('{n} waiting to be assigned', { n: formatNumber(chosen.notAssigned) }) : undefined}
+          error={tm(t, errors.qty)}
+        >
+          <div className="flex items-center gap-2">
+            <Input
+              id="assign-qty"
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder="0"
+              value={values.qty}
+              invalid={Boolean(errors.qty)}
+              aria-required="true"
+              aria-describedby={describedBy('assign-qty', !!chosen, tm(t, errors.qty))}
+              className="tabular w-32 text-right"
+              onChange={(e) => change({ ...values, qty: e.target.value.trim() })}
+            />
+            {chosen && (
+              <Button size="sm" onClick={() => change({ ...values, qty: String(chosen.notAssigned) })}>
+                {t('Give all {n}', { n: formatNumber(chosen.notAssigned) })}
+              </Button>
+            )}
+          </div>
+        </Field>
+
+        {formError !== null && (
+          <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
+            {errorMessage(formError)}
+          </p>
+        )}
+      </form>
+    </Drawer>
+  );
+};

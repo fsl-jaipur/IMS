@@ -1,4 +1,4 @@
-import type { Item, Role, Size, StageCode } from './types';
+import type { Item, Part, Role, Size, StageCode } from './types';
 
 /**
  * Base path for API calls. Requests stay on this app's own origin and next.config.mjs forwards them
@@ -7,12 +7,24 @@ import type { Item, Role, Size, StageCode } from './types';
 export const API_URL = '/api';
 
 export const ITEMS: Item[] = ['Top', 'Bottom', 'Dupatta'];
-export const SIZES: Size[] = ['M', 'ML', 'XL', 'XXL'];
+/** Sizes used until the list from the backend arrives (Admin can add more on the Sizes page). */
+export const DEFAULT_SIZES: Size[] = ['M', 'L', 'XL', 'XXL'];
+
+/** Parts cut for each item. A complete set needs one of each; a lining part only when the style has lining. */
+export const PARTS: { part: Part; item: Item; lining: boolean }[] = [
+  { part: 'Front', item: 'Top', lining: false },
+  { part: 'Back', item: 'Top', lining: false },
+  { part: 'Sleeves', item: 'Top', lining: false },
+  { part: 'Top lining', item: 'Top', lining: true },
+  { part: 'Bottom', item: 'Bottom', lining: false },
+  { part: 'Bottom lining', item: 'Bottom', lining: true },
+  { part: 'Dupatta', item: 'Dupatta', lining: false },
+];
 
 export const STAGES: { code: StageCode; name: string }[] = [
   { code: 'CUTTING', name: 'Cutting' },
   { code: 'STITCHING', name: 'Stitching' },
-  { code: 'HAND_JOB', name: 'Hand Job' },
+  { code: 'JOB_WORK', name: 'Job Work' },
   { code: 'FINISHING', name: 'Finishing' },
 ];
 export const STAGE_NAME: Record<StageCode, string> = Object.fromEntries(
@@ -24,7 +36,7 @@ export const ROLES: Role[] = [
   'ACCOUNT_MANAGER',
   'CUTTING_MANAGER',
   'STITCHING_MANAGER',
-  'HAND_JOB_MANAGER',
+  'JOB_WORK_MANAGER',
   'FINISHING_MANAGER',
 ];
 
@@ -33,16 +45,16 @@ export const ROLE_LABEL: Record<Role, string> = {
   ACCOUNT_MANAGER: 'Account manager',
   CUTTING_MANAGER: 'Cutting manager',
   STITCHING_MANAGER: 'Stitching manager',
-  HAND_JOB_MANAGER: 'Hand job manager',
+  JOB_WORK_MANAGER: 'Job work manager',
   FINISHING_MANAGER: 'Finishing manager',
 };
 
 export const ROLE_HELP: Record<Role, string> = {
   ADMIN: 'Full access: dashboard, products, logins and every department.',
   ACCOUNT_MANAGER: 'Registers products, receives raw material and sees the dashboard.',
-  CUTTING_MANAGER: 'Records pieces cut per size, rejections, and sends pieces to Stitching.',
-  STITCHING_MANAGER: 'Receives cut pieces, assigns them to tailors and sends them to Hand Job.',
-  HAND_JOB_MANAGER: 'Receives stitched pieces, records hand work and sends them to Finishing.',
+  CUTTING_MANAGER: 'Records the parts cut, rejections, and sends complete sets to Stitching.',
+  STITCHING_MANAGER: 'Receives cut sets, gives them to tailors by size and sends them to Job Work.',
+  JOB_WORK_MANAGER: 'Receives stitched pieces, records job work and sends them to Finishing.',
   FINISHING_MANAGER: 'Receives pieces, marks them finished and packed, records rejections.',
 };
 
@@ -50,7 +62,7 @@ export const ROLE_HELP: Record<Role, string> = {
 export const ROLE_STAGE: Partial<Record<Role, StageCode>> = {
   CUTTING_MANAGER: 'CUTTING',
   STITCHING_MANAGER: 'STITCHING',
-  HAND_JOB_MANAGER: 'HAND_JOB',
+  JOB_WORK_MANAGER: 'JOB_WORK',
   FINISHING_MANAGER: 'FINISHING',
 };
 
@@ -63,6 +75,10 @@ export const PRODUCT_EDIT_ROLES: Role[] = ['ADMIN', 'ACCOUNT_MANAGER'];
 export const LOW_FABRIC_METERS = 20;
 
 export const AUTH_STORAGE_KEY = 'ems-auth-v1';
+/** Set when a login is ended because its role no longer exists; the login page shows a note once. */
+export const RELOGIN_FLAG_KEY = 'ems-relogin';
+/** True for a role this app knows. A login from before a role was renamed (HAND_JOB_MANAGER, HAND_WORK_MANAGER) is not. */
+export const isKnownRole = (role: string | undefined): role is Role => !!role && (ROLES as string[]).includes(role);
 export const TOAST_MS = 3000;
 export const UNDO_TOAST_MS = 4000;
 export const HIGHLIGHT_MS = 2400;

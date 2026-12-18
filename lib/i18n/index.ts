@@ -14,6 +14,8 @@ const warned = new Set<string>();
 
 /** Translation for any language, usable outside React (validation, alert builders, toasts). */
 export const translate = (lang: Lang, key: string, vars?: Vars): string => {
+  // A missing label (e.g. a role this app does not know) shows as nothing instead of breaking the page.
+  if (typeof key !== 'string') return '';
   if (lang === 'en') return fill(key, vars);
   const hi = HI[key];
   if (hi === undefined) {

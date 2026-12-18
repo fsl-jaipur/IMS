@@ -3,11 +3,14 @@ import {
   cuttingFieldOrder,
   cuttingSummary,
   emptyCuttingForm,
+  lineKey,
+  partsFor,
   validateCutting,
+  validateQtyLines,
   validateSend,
   type CuttingFormValues,
 } from './cutting';
-import type { StageRow } from './types';
+import type { CuttingPart, StageRow } from './types';
 
 const row = (stage: StageRow['stage'], item: StageRow['item'], size: StageRow['size'], o: Partial<StageRow>): StageRow => ({
   stage,
@@ -25,90 +28,143 @@ const row = (stage: StageRow['stage'], item: StageRow['item'], size: StageRow['s
   packedReady: 0,
   ...o,
 });
+const part = (p: CuttingPart['part'], item: CuttingPart['item'], cut: number, o: Partial<CuttingPart> = {}): CuttingPart => ({
+  item,
+  part: p,
+  isLining: p.includes('lining'),
+  required: !p.includes('lining'),
+  cut,
+  rejected: 0,
+  ...o,
+});
 
 const bundles = { Top: { remainingMeters: 40 }, Bottom: { remainingMeters: 100 } };
+const noLining = { topHasLining: false, bottomHasLining: false };
+const topLining = { topHasLining: true, bottomHasLining: false };
 const form = (patch: (f: CuttingFormValues) => void) => {
   const f = emptyCuttingForm();
   patch(f);
   return f;
 };
 
+describe('partsFor', () => {
+  it('adds lining only when the style has it', () => {
+    expect(partsFor(noLining)).toEqual(['Front', 'Back', 'Sleeves', 'Bottom', 'Dupatta']);
+    expect(partsFor(topLining, 'Top')).toEqual(['Front', 'Back', 'Sleeves', 'Top lining']);
+    expect(partsFor({ topHasLining: false, bottomHasLining: true }, 'Bottom')).toEqual(['Bottom', 'Bottom lining']);
+  });
+});
+
 describe('cuttingSummary', () => {
-  it('works out cut, ready, sent and not yet received per item and size', () => {
-    const s = cuttingSummary([
-      row('CUTTING', 'Top', 'M', { received: 105, processed: 100, rejected: 5, transferred: 60, materialUsedMeters: 30 }),
-      row('CUTTING', 'Top', 'XL', { received: 40, processed: 40, materialUsedMeters: 12.5 }),
-      row('STITCHING', 'Top', 'M', { received: 50 }),
-    ]);
-    const topM = s.lines.find((l) => l.item === 'Top' && l.size === 'M')!;
-    expect(topM).toEqual({ item: 'Top', size: 'M', cut: 100, rejected: 5, sent: 60, ready: 40, notReceived: 10 });
-    expect(s.totals).toEqual({ cut: 140, rejected: 5, sent: 60, ready: 80, notReceived: 10 });
-    expect(s.usedMeters).toEqual({ Top: 42.5 });
-    expect(s.lines).toHaveLength(12);
+  it('counts complete sets from the smallest part and shows which part holds them back', () => {
+    const s = cuttingSummary(
+      [
+        row('CUTTING', 'Top', null, { received: 153, processed: 151, rejected: 2, transferred: 100, materialUsedMeters: 42.5 }),
+        row('STITCHING', 'Top', null, { received: 90 }),
+      ],
+      [part('Front', 'Top', 156, { rejected: 2 }), part('Back', 'Top', 160), part('Sleeves', 'Top', 151), part('Top lining', 'Top', 0, { required: false })],
+      noLining,
+    );
+    const top = s.items.find((i) => i.item === 'Top')!;
+    expect(top).toMatchObject({ sets: 151, sent: 100, ready: 51, notReceived: 10, rejected: 2, short: ['Sleeves'], usedMeters: 42.5 });
+    // lining is left out when the style has none and nothing was cut
+    expect(top.parts.map((p) => p.part)).toEqual(['Front', 'Back', 'Sleeves']);
+    expect(s.totals).toEqual({ sets: 151, ready: 51, sent: 100, notReceived: 10, rejected: 2 });
+  });
+
+  it('works out sets from the parts when the cutting row is missing', () => {
+    const s = cuttingSummary([], [], topLining);
+    expect(s.items[0].parts.map((p) => p.part)).toEqual(['Front', 'Back', 'Sleeves', 'Top lining']);
+    expect(s.items[0]).toMatchObject({ sets: 0, short: [] });
   });
 });
 
 describe('validateCutting', () => {
+  const parts = partsFor(topLining);
+
   it('needs at least one number', () => {
-    expect(validateCutting(emptyCuttingForm(), bundles).errors).toEqual({ form: { key: 'Enter the pieces cut or rejected' } });
+    expect(validateCutting(emptyCuttingForm(), bundles, parts).errors).toEqual({ form: { key: 'Enter the pieces cut or rejected' } });
   });
 
-  it('merges cut and rejected pieces of the same item and size into one line', () => {
+  it('merges cut and rejected pieces of the same part into one line, plus fabric used', () => {
     const r = validateCutting(
       form((f) => {
-        f.cut['Top-M'] = '100';
-        f.cut['Top-XL'] = '20';
-        f.cut['Bottom-M'] = '0';
+        f.cut.Front = '156';
+        f.cut['Top lining'] = '150';
+        f.cut.Bottom = '0';
         f.meters.Top = '35.5';
         f.rejects = [
-          { id: 1, item: 'Top', size: 'M', qty: '4', reason: ' Wrong cut ' },
-          { id: 2, item: 'Bottom', size: 'ML', qty: '2', reason: 'Hole' },
-          { id: 3, item: '', size: '', qty: '', reason: '' },
+          { id: 1, part: 'Front', qty: '2', reason: ' Fabric hole ' },
+          { id: 2, part: 'Bottom', qty: '1', reason: 'Wrong measurement' },
+          { id: 3, part: '', qty: '', reason: '' },
         ];
       }),
       bundles,
+      parts,
     );
-    expect(r.entries).toEqual([
-      { item: 'Top', size: 'M', cutQty: 100, rejectedQty: 4, reason: 'Wrong cut', materialUsedMeters: 35.5 },
-      { item: 'Top', size: 'XL', cutQty: 20, rejectedQty: 0 },
-      { item: 'Bottom', size: 'ML', cutQty: 0, rejectedQty: 2, reason: 'Hole' },
-    ]);
+    expect(r.body).toEqual({
+      parts: [
+        { part: 'Front', cutQty: 156, rejectedQty: 2, reason: 'Fabric hole' },
+        { part: 'Top lining', cutQty: 150, rejectedQty: 0 },
+        { part: 'Bottom', cutQty: 0, rejectedQty: 1, reason: 'Wrong measurement' },
+      ],
+      fabric: [{ item: 'Top', meters: 35.5 }],
+    });
+  });
+
+  it('accepts fabric used on its own', () => {
+    expect(validateCutting(form((f) => (f.meters.Bottom = '12')), bundles, parts).body).toEqual({ parts: [], fabric: [{ item: 'Bottom', meters: 12 }] });
   });
 
   it('checks pieces, fabric and rejected lines', () => {
     const v = form((f) => {
-      f.cut['Top-M'] = '1.5';
-      f.cut['Dupatta-M'] = '10';
+      f.cut.Back = '1.5';
+      f.cut.Dupatta = '10';
       f.meters.Top = '50';
-      f.meters.Bottom = '5';
       f.rejects = [
-        { id: 7, item: 'Top', size: 'ML', qty: '0', reason: '' },
-        { id: 8, item: 'Top', size: 'ML', qty: '2', reason: 'x' },
+        { id: 7, part: 'Sleeves', qty: '0', reason: '' },
+        { id: 8, part: 'Sleeves', qty: '2', reason: 'x' },
+        { id: 9, part: 'Bottom lining', qty: '1', reason: 'x' },
       ];
     });
-    const r = validateCutting(v, bundles);
+    const r = validateCutting(v, bundles, parts);
     expect(r.errors).toEqual({
-      cut: { 'Top-M': { key: 'Use whole pieces (0 or more)' } },
+      cut: { Back: { key: 'Use whole pieces (0 or more)' } },
       items: { Dupatta: { key: '{item} fabric has not been received yet', vars: { item: 'Dupatta' } } },
-      meters: {
-        Top: { key: 'Only {m} m of this fabric is left', vars: { m: 40 } },
-        Bottom: { key: 'Enter the pieces cut from this fabric' },
-      },
+      meters: { Top: { key: 'Only {m} m of this fabric is left', vars: { m: 40 } } },
       rejects: {
         7: { qty: { key: 'Use whole pieces, more than 0' }, reason: { key: 'Give a reason for the rejected pieces' } },
-        8: { size: { key: 'This item and size is already in the list' } },
+        8: { part: { key: 'This part is already in the list' } },
+        9: { part: { key: 'This style does not cut this part' } },
       },
     });
-    expect(cuttingFieldOrder(r.errors!, v)).toBe('cut-Top-M');
+    expect(cuttingFieldOrder(r.errors!, v, parts)).toBe('cut-Back');
   });
 });
 
 describe('validateSend', () => {
-  it('sends only what is ready', () => {
-    expect(validateSend({ 'Top-M': '40', 'Top-ML': '' }, { 'Top-M': 40 }).entries).toEqual([{ item: 'Top', size: 'M', qty: 40 }]);
-    expect(validateSend({ 'Top-M': '41' }, { 'Top-M': 40 }).errors).toEqual({
-      lines: { 'Top-M': { key: 'Only {n} ready to send', vars: { n: 40 } } },
+  it('sends only complete sets that are ready, with no size', () => {
+    const items = [
+      { item: 'Top' as const, ready: 40 },
+      { item: 'Bottom' as const, ready: 0 },
+    ];
+    expect(validateSend({ [lineKey('Top')]: '40', [lineKey('Bottom')]: '' }, items).entries).toEqual([{ item: 'Top', qty: 40 }]);
+    expect(validateSend({ [lineKey('Top')]: '41' }, items).errors).toEqual({
+      lines: { 'Top|': { key: 'Only {n} complete sets are ready', vars: { n: 40 } } },
     });
-    expect(validateSend({}, {}).errors).toEqual({ form: { key: 'Enter the pieces to send' } });
+    expect(validateSend({}, items).errors).toEqual({ form: { key: 'Enter the sets to send' } });
+  });
+});
+
+describe('validateQtyLines', () => {
+  it('keeps the size on sized lines', () => {
+    const r = validateQtyLines({ [lineKey('Top', 'M')]: '5', [lineKey('Top', null)]: '2' }, [
+      { item: 'Top', size: null, max: 10 },
+      { item: 'Top', size: 'M', max: 5 },
+    ]);
+    expect(r.entries).toEqual([
+      { item: 'Top', qty: 2 },
+      { item: 'Top', size: 'M', qty: 5 },
+    ]);
   });
 });

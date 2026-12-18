@@ -27,9 +27,9 @@ export const DashboardStats = ({ overview, productCount, inWork }: DashboardStat
       />
       <StatCard
         tone="production"
-        label={t('Pieces cut')}
+        label={t('Sets cut')}
         value={formatNumber(totals.totalCut)}
-        unit={pcs}
+        unit={t('sets')}
         note={`${tn(t, productCount, '{n} product', '{n} products')} · ${t('{n} in production', { n: inWork })}`}
       />
       <StatCard
@@ -37,7 +37,7 @@ export const DashboardStats = ({ overview, productCount, inWork }: DashboardStat
         label={t('In production')}
         value={formatNumber(totals.inProduction)}
         unit={pcs}
-        note={t('Stitching, Hand Job and Finishing')}
+        note={t('Stitching, Job Work and Finishing')}
       />
       <StatCard
         tone="ok"
