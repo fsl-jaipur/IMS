@@ -1,25 +1,32 @@
 'use client';
 
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Lock } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, Select, describedBy } from '@/components/ui/field';
+import { LoadingBlock } from '@/components/ui/spinner';
+import { useApiData } from '@/hooks/use-api-data';
 import { api, errorMessage } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { ITEMS } from '@/lib/constants';
 import {
+  bundleAvailable,
+  bundleReceived,
+  bundleUnit,
   emptyReceiveForm,
   receiveFieldOrder,
-  usableMeters,
   validateReceive,
   type BundleInput,
   type FabricRow,
   type ReceiveFormErrors,
   type ReceiveFormValues,
 } from '@/lib/fabric';
-import { formatMeters } from '@/lib/format';
+import { formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import type { Item } from '@/lib/types';
+import { productItems } from '@/lib/products';
+import type { Bundle, Item, Unit } from '@/lib/types';
 
 interface ReceiveFabricDrawerProps {
   open: boolean;
@@ -30,12 +37,57 @@ interface ReceiveFabricDrawerProps {
   onSaved: (productCode: string, itemCount: number) => void;
 }
 
-const newRequestKey = () =>
+export const newRequestKey = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `rm-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-/** Receive a delivery of fabric for one product: up to three bundles (Top, Bottom, Dupatta). */
+const UNITS: { unit: Unit; label: string }[] = [
+  { unit: 'METERS', label: 'Meters' },
+  { unit: 'PIECES', label: 'Pieces' },
+];
+
+/** Meters / Pieces as two radio buttons. Locked once the bundle has had a delivery. */
+const UnitPicker = ({ item, value, locked, onChange }: { item: Item; value: Unit; locked: boolean; onChange: (u: Unit) => void }) => {
+  const t = useT();
+  const name = `receive-${item}-unit`;
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-label text-ink">{t('Counted in')}</legend>
+      <div className="inline-flex rounded-md border border-border-strong p-0.5">
+        {UNITS.map((u) => {
+          const checked = value === u.unit;
+          return (
+            <label
+              key={u.unit}
+              className={cn(
+                'relative inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-label',
+                checked ? 'bg-brand text-white' : 'text-ink',
+                locked ? (checked ? 'cursor-default' : 'cursor-not-allowed text-ink-muted') : 'cursor-pointer hover:bg-surface-100',
+                checked && !locked && 'hover:bg-brand',
+              )}
+            >
+              <input
+                type="radio"
+                name={name}
+                id={`${name}-${u.unit}`}
+                className="sr-only"
+                checked={checked}
+                disabled={locked && !checked}
+                onChange={() => onChange(u.unit)}
+              />
+              {locked && checked && <Lock aria-hidden size={12} strokeWidth={2} />}
+              {t(u.label)}
+            </label>
+          );
+        })}
+      </div>
+      {locked && <p className="mt-1 text-caption font-normal text-ink-muted">{t('Set by the first delivery of this bundle.')}</p>}
+    </fieldset>
+  );
+};
+
+/** Receive a delivery of raw material for one product: one bundle per component, in pieces or meters. */
 export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved }: ReceiveFabricDrawerProps) => {
   const t = useT();
   const [values, setValues] = useState<ReceiveFormValues>(() => emptyReceiveForm(initialCode));
@@ -46,27 +98,49 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
   // One key per delivery: a retried save after a lost response is not counted twice.
   const requestKey = useRef(newRequestKey());
 
-  const row = useMemo(() => rows.find((r) => r.productCode === values.productCode), [rows, values.productCode]);
+  // The chosen product's components and existing bundles (their unit is fixed by the first delivery).
+  const code = values.productCode;
+  const product = useApiData(() => (code ? api.getProduct(code) : Promise.resolve(null)), [code]);
+  const existing = useMemo(() => {
+    const map: Partial<Record<Item, Bundle>> = {};
+    for (const b of product.data?.rawMaterials ?? []) map[b.item] = b;
+    return map;
+  }, [product.data]);
+  const items = useMemo(
+    () => (product.data ? (productItems(product.data.product) ?? ITEMS) : []),
+    [product.data],
+  );
+
+  // Put each bundle's saved unit into the form once the product has loaded.
+  useEffect(() => {
+    if (!product.data) return;
+    setValues((v) => {
+      const bundles = { ...v.bundles };
+      for (const i of ITEMS) if (existing[i]) bundles[i] = { ...bundles[i], unit: bundleUnit(existing[i]!) };
+      return { ...v, bundles };
+    });
+  }, [product.data, existing]);
+
   const err = (key?: string) => (key ? t(key) : undefined);
 
   const change = (next: ReceiveFormValues) => {
     setValues(next);
     setFormError(null);
     requestKey.current = newRequestKey();
-    if (submitted) setErrors(validateReceive(next).errors ?? {});
+    if (submitted) setErrors(validateReceive(next, items).errors ?? {});
   };
 
-  const setBundle = (item: Item, key: keyof BundleInput, value: string) =>
+  const setBundle = <K extends keyof BundleInput>(item: Item, key: K, value: BundleInput[K]) =>
     change({ ...values, bundles: { ...values.bundles, [item]: { ...values.bundles[item], [key]: value } } });
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || (code && !product.data)) return;
     setSubmitted(true);
-    const result = validateReceive(values);
+    const result = validateReceive(values, items);
     if (result.errors) {
       setErrors(result.errors);
-      const first = receiveFieldOrder(result.errors);
+      const first = receiveFieldOrder(result.errors, items);
       if (first) document.getElementById(first)?.focus();
       return;
     }
@@ -87,14 +161,14 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
     <Drawer
       open={open}
       onClose={saving ? () => undefined : onClose}
-      title={t('Receive fabric')}
-      description={t('Enter the meters in each bundle that arrived. Leave a bundle empty if it did not come.')}
+      title={t('Receive raw material')}
+      description={t('Enter what arrived for each component, in pieces or meters. Leave a component empty if it did not come.')}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>
             {t('Cancel')}
           </Button>
-          <Button variant="primary" type="submit" form="receive-form" loading={saving}>
+          <Button variant="primary" type="submit" form="receive-form" loading={saving} disabled={Boolean(code) && !product.data}>
             {saving ? t('Saving…') : t('Save delivery')}
           </Button>
         </>
@@ -108,7 +182,11 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
             invalid={Boolean(errors.productCode)}
             aria-required="true"
             aria-describedby={describedBy('receive-product', undefined, errors.productCode)}
-            onChange={(e) => change({ ...values, productCode: e.target.value })}
+            onChange={(e) => {
+              setSubmitted(false);
+              setErrors({});
+              change({ ...emptyReceiveForm(e.target.value) });
+            }}
           >
             <option value="">{t('Choose a product')}</option>
             {sortedRows.map((r) => (
@@ -119,66 +197,83 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
           </Select>
         </Field>
 
-        {errors.form && (
+        {code && product.loading ? (
+          <LoadingBlock label={t('Loading')} className="h-40 rounded-md bg-surface-100" />
+        ) : code && product.error ? (
           <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
-            {t(errors.form)}
+            {product.error}
           </p>
-        )}
-
-        {ITEMS.map((item) => {
-          const b = values.bundles[item];
-          const e = errors.bundles?.[item] ?? {};
-          const existing = row?.bundles[item];
-          const id = (k: keyof BundleInput) => `receive-${item}-${k}`;
-          return (
-            <fieldset key={item} className="rounded-lg border border-border p-4">
-              <legend className="flex items-center gap-2 px-1 text-heading text-ink">
-                {t(item)}
-                {existing ? (
-                  <Badge tone="fabric">{t('{m} received so far', { m: formatMeters(existing.receivedMeters) })}</Badge>
-                ) : (
-                  row && <Badge tone="muted">{t('Not received')}</Badge>
-                )}
-              </legend>
-              {existing && (
-                <p className="mb-3 text-caption text-ink-muted">
-                  {t('This delivery is added to it. {left} left of {total} now.', {
-                    left: formatMeters(existing.remainingMeters),
-                    total: formatMeters(usableMeters(existing)),
-                  })}
+        ) : (
+          code && (
+            <>
+              {errors.form && (
+                <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
+                  {t(errors.form)}
                 </p>
               )}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field id={id('meters')} label={t('Meters received')} error={err(e.meters)}>
-                  <Input
-                    id={id('meters')}
-                    inputMode="decimal"
-                    autoComplete="off"
-                    placeholder="0"
-                    value={b.meters}
-                    invalid={Boolean(e.meters)}
-                    aria-describedby={describedBy(id('meters'), undefined, e.meters)}
-                    onChange={(ev) => setBundle(item, 'meters', ev.target.value.replace(',', '.'))}
-                  />
-                </Field>
-                <div>
-                  <Field id={id('bundleNumber')} label={t('Bundle number')} optional error={err(e.bundleNumber)}>
-                    <Input
-                      id={id('bundleNumber')}
-                      autoComplete="off"
-                      maxLength={50}
-                      placeholder={existing?.bundleNumber ?? t('e.g. B-101')}
-                      value={b.bundleNumber}
-                      invalid={Boolean(e.bundleNumber)}
-                      aria-describedby={describedBy(id('bundleNumber'), undefined, e.bundleNumber)}
-                      onChange={(ev) => setBundle(item, 'bundleNumber', ev.target.value)}
-                    />
-                  </Field>
-                </div>
-              </div>
-            </fieldset>
-          );
-        })}
+
+              {items.map((item) => {
+                const b = values.bundles[item];
+                const e = errors.bundles?.[item] ?? {};
+                const had = existing[item];
+                const unit = b.unit;
+                const id = (k: 'quantity' | 'bundleNumber') => `receive-${item}-${k}`;
+                return (
+                  <fieldset key={item} className="rounded-lg border border-border p-4">
+                    <legend className="flex items-center gap-2 px-1 text-heading text-ink">
+                      {t(item)}
+                      {had ? (
+                        <Badge tone="fabric">{t('{q} received so far', { q: formatQuantity(bundleReceived(had), bundleUnit(had)) })}</Badge>
+                      ) : (
+                        <Badge tone="muted">{t('Not received')}</Badge>
+                      )}
+                    </legend>
+                    {had && (
+                      <p className="mb-3 text-caption text-ink-muted">
+                        {t('This delivery is added to it. {q} available for Cutting now.', {
+                          q: formatQuantity(bundleAvailable(had), bundleUnit(had)),
+                        })}
+                      </p>
+                    )}
+                    <div className="flex flex-col gap-4">
+                      <UnitPicker item={item} value={unit} locked={Boolean(had)} onChange={(u) => setBundle(item, 'unit', u)} />
+                      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <Field
+                          id={id('quantity')}
+                          label={unit === 'PIECES' ? t('Pieces received') : t('Meters received')}
+                          error={err(e.quantity)}
+                        >
+                          <Input
+                            id={id('quantity')}
+                            inputMode={unit === 'PIECES' ? 'numeric' : 'decimal'}
+                            autoComplete="off"
+                            placeholder="0"
+                            value={b.quantity}
+                            invalid={Boolean(e.quantity)}
+                            aria-describedby={describedBy(id('quantity'), undefined, e.quantity)}
+                            onChange={(ev) => setBundle(item, 'quantity', ev.target.value.replace(',', '.'))}
+                          />
+                        </Field>
+                        <Field id={id('bundleNumber')} label={t('Bundle number')} optional error={err(e.bundleNumber)}>
+                          <Input
+                            id={id('bundleNumber')}
+                            autoComplete="off"
+                            maxLength={50}
+                            placeholder={had?.bundleNumber ?? t('e.g. B-101')}
+                            value={b.bundleNumber}
+                            invalid={Boolean(e.bundleNumber)}
+                            aria-describedby={describedBy(id('bundleNumber'), undefined, e.bundleNumber)}
+                            onChange={(ev) => setBundle(item, 'bundleNumber', ev.target.value)}
+                          />
+                        </Field>
+                      </div>
+                    </div>
+                  </fieldset>
+                );
+              })}
+            </>
+          )
+        )}
 
         {formError !== null && (
           <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">

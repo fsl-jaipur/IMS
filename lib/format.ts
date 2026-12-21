@@ -10,6 +10,12 @@ export const formatNumber = (value: number): string => value.toLocaleString(LOCA
 export const formatMeters = (value: number): string =>
   `${value.toLocaleString(LOCALE, { maximumFractionDigits: 2 })} ${currentLang() === 'hi' ? 'मी' : 'm'}`;
 
+/** "120 m" or "200 pcs", for a raw material quantity in its unit. */
+export const formatQuantity = (value: number, unit: 'PIECES' | 'METERS'): string =>
+  unit === 'METERS'
+    ? formatMeters(value)
+    : `${value.toLocaleString(LOCALE, { maximumFractionDigits: 0 })} ${currentLang() === 'hi' ? 'पीस' : 'pcs'}`;
+
 /** "9829041122" → "98290 41122". Leaves anything that is not 10 digits as it is. */
 export const formatPhone = (phone: string): string => {
   const digits = phone.replace(/\D/g, '');

@@ -8,19 +8,24 @@ import type {
   Bundle,
   CuttingPart,
   CuttingRequest,
+  CuttingTransfer,
+  CuttingTransferEntry,
   Employee,
   EmployeeType,
   HistoryEntry,
   Item,
   Overview,
   ProductDetail,
+  ProductChanges,
   ProductInfo,
+  ProductListStatus,
   ProductSummary,
   QtyEntry,
   ReceiveBundle,
   Rejection,
   RejectEntry,
   Role,
+  Size,
   SizeRow,
   User,
 } from './types';
@@ -94,6 +99,7 @@ const get = <T>(path: string) => request<T>('GET', path);
 const post = <T>(path: string, body?: Body, headers?: Record<string, string>) => request<T>('POST', path, body, headers);
 const patch = <T>(path: string, body: Body) => request<T>('PATCH', path, body);
 const put = <T>(path: string, body: Body) => request<T>('PUT', path, body);
+const del = <T>(path: string) => request<T>('DELETE', path);
 const enc = encodeURIComponent;
 /** The backend's largest page for GET /products. */
 const PRODUCTS_PAGE_SIZE = 100;
@@ -120,10 +126,13 @@ export const api = {
   },
 
   /* products */
-  /** Every product: the backend sends at most 100 per page, so the other pages are fetched too. */
-  listProducts: async (search?: string) => {
+  /**
+   * Every product: the backend sends at most 100 per page, so the other pages are fetched too.
+   * `status` deleted / all is Admin only.
+   */
+  listProducts: async (search?: string, status: ProductListStatus = 'active') => {
     const query = (page: number) =>
-      `/products?page=${page}&pageSize=${PRODUCTS_PAGE_SIZE}${search ? `&search=${enc(search)}` : ''}`;
+      `/products?page=${page}&pageSize=${PRODUCTS_PAGE_SIZE}&status=${status}${search ? `&search=${enc(search)}` : ''}`;
     type Page = { total: number; products: ProductSummary[] };
     const first = await get<Page>(query(1));
     const pages = Math.ceil(first.total / PRODUCTS_PAGE_SIZE);
@@ -135,22 +144,36 @@ export const api = {
     const r = await get<ProductDetail>(`/products/${enc(productCode)}`);
     return { ...r, cuttingParts: r.cuttingParts ?? [] };
   },
-  /** Lining is set per style: when on, Cutting also cuts a lining part for that item. */
-  createProduct: (productCode: string, image: File, rawMaterials: Item[], lining: { topHasLining: boolean; bottomHasLining: boolean } = { topHasLining: false, bottomHasLining: false }) => {
+  /** Components (with lining for Top / Bottom) and the sizes the product comes in. */
+  createProduct: (
+    productCode: string,
+    image: File,
+    items: Item[],
+    lining: { topHasLining: boolean; bottomHasLining: boolean },
+    sizes: Size[],
+  ) => {
     const form = new FormData();
     form.append('productCode', productCode);
     form.append('image', image);
-    // Which fabric items this style is made of, as hasTop / hasBottom / hasDupatta = 'true' | 'false'.
-    form.append('hasTop', String(rawMaterials.includes('Top')));
-    form.append('hasBottom', String(rawMaterials.includes('Bottom')));
-    form.append('hasDupatta', String(rawMaterials.includes('Dupatta')));
+    // Multipart fields are text: hasTop / hasBottom / hasDupatta = 'true' | 'false'.
+    form.append('hasTop', String(items.includes('Top')));
+    form.append('hasBottom', String(items.includes('Bottom')));
+    form.append('hasDupatta', String(items.includes('Dupatta')));
     form.append('topHasLining', String(lining.topHasLining));
     form.append('bottomHasLining', String(lining.bottomHasLining));
+    form.append('sizes', JSON.stringify(sizes));
     return post<{ product: ProductSummary }>('/products', form);
   },
-  /** Turn lining on or off; refused once that item has been cut. */
-  updateProductLining: (productCode: string, body: { topHasLining?: boolean; bottomHasLining?: boolean }) =>
-    patch<{ product: ProductInfo; cuttingParts: CuttingPart[] }>(`/products/${enc(productCode)}`, body),
+  /**
+   * Change components, lining or sizes. The backend refuses (409) removing a component or size
+   * that already has pieces, and changing lining once that component is cut.
+   */
+  updateProduct: (productCode: string, changes: ProductChanges) =>
+    patch<{ product: ProductInfo; cuttingParts: CuttingPart[] }>(`/products/${enc(productCode)}`, { ...changes }),
+  /** Admin only. Sets the product inactive; nothing is erased. */
+  deleteProduct: (productCode: string) => del<unknown>(`/products/${enc(productCode)}`),
+  /** Admin only. Undoes deleteProduct. */
+  restoreProduct: (productCode: string) => post<unknown>(`/products/${enc(productCode)}/restore`),
   replaceProductImage: (productCode: string, image: File) => {
     const form = new FormData();
     form.append('image', image);
@@ -161,7 +184,8 @@ export const api = {
   listRawMaterials: (productCode: string) =>
     get<{ productCode: string; rawMaterials: Bundle[] }>(`/products/${enc(productCode)}/raw-materials`),
   /**
-   * Receive up to three bundles in one request. A bundle already received is added to.
+   * Receive up to three bundles in one request, each in pieces or meters. A bundle already received is
+   * added to, and keeps the unit of its first delivery.
    * `requestKey` makes a retried save (double click, flaky network) count only once.
    */
   receiveRawMaterials: (productCode: string, bundles: ReceiveBundle[], requestKey: string) =>
@@ -170,6 +194,14 @@ export const api = {
       { bundles },
       { 'Idempotency-Key': requestKey },
     ),
+  /** Give raw material to Cutting: one line per component, in the bundle's unit, up to what is available. */
+  sendToCutting: (productCode: string, transfers: CuttingTransferEntry[], requestKey: string) =>
+    post<unknown>(`/products/${enc(productCode)}/send-to-cutting`, { transfers }, { 'Idempotency-Key': requestKey }),
+  /** Everything sent to Cutting for a product, newest first. */
+  listCuttingTransfers: async (productCode: string) => {
+    const r = await get<{ transfers: CuttingTransfer[] }>(`/products/${enc(productCode)}/cutting-transfers`);
+    return r.transfers.map((x) => ({ ...x, id: Number(x.id), quantity: Number(x.quantity) }));
+  },
 
   /* departments */
   /** Parts cut (and rejected, with a reason) with no size, and the fabric used per bundle. */
@@ -193,6 +225,7 @@ export const api = {
       ...a,
       assignmentId: Number(a.assignmentId),
       employeeId: a.employeeId == null ? null : Number(a.employeeId),
+      workType: a.workType ?? ('IN_HOUSE' as const),
     }));
   },
   /** Give pieces to a worker (Stitching needs a tailor; Job Work may leave the worker empty). */
@@ -202,6 +235,14 @@ export const api = {
     body: { item: string; size: string; employeeId?: number; qty: number },
     requestKey: string,
   ) => post<unknown>(`/production/${enc(productCode)}/${stagePath}/assignments`, body, { 'Idempotency-Key': requestKey }),
+  /** Job Work, Outsource: pieces of one item and size sent to an outside company. */
+  outsourcePieces: (productCode: string, body: { item: string; size: string; companyName: string; qty: number }, requestKey: string) =>
+    post<unknown>(`/production/${enc(productCode)}/job-work/outsource`, body, { 'Idempotency-Key': requestKey }),
+  /**
+   * Correct a recorded entry (send the new value, not the difference; 0 cancels it).
+   * `path` comes from correctionPath() in lib/corrections.ts.
+   */
+  correctEntry: (path: string, body: Record<string, unknown>) => patch<unknown>(path, body),
   /** Add finished and/or rejected pieces to a worker's assignment. */
   updateAssignment: (
     assignmentId: number,

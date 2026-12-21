@@ -1,13 +1,6 @@
-import { RequireRole } from '@/components/admin/require-role';
-import { DASHBOARD_ROLES } from '@/lib/constants';
-import { RawMaterialView } from './_components/raw-material-view';
+import { redirect } from 'next/navigation';
 
-// The tab title is set by PageHeader, in the chosen language.
-
+/** Raw material is now the first tab of Departments; old links and bookmarks land there. */
 export default function RawMaterialPage() {
-  return (
-    <RequireRole roles={DASHBOARD_ROLES} title="Raw material">
-      <RawMaterialView />
-    </RequireRole>
-  );
+  redirect('/production-orders?dept=raw-material');
 }

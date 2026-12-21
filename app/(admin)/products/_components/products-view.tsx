@@ -1,6 +1,6 @@
 'use client';
 
-import { CloudOff, PackageSearch, Plus, RefreshCw, Search } from 'lucide-react';
+import { ArchiveRestore, CloudOff, PackageSearch, Plus, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/admin/page-header';
 import { PageSkeleton } from '@/components/admin/page-skeleton';
@@ -9,14 +9,15 @@ import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/field';
+import { LoadingBlock } from '@/components/ui/spinner';
 import { useApiData } from '@/hooks/use-api-data';
 import { useHighlight } from '@/hooks/use-highlight';
-import { api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { PRODUCT_EDIT_ROLES } from '@/lib/constants';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
-import type { ProductSummary } from '@/lib/types';
+import type { Item, ProductSummary, Size } from '@/lib/types';
 import { ProductDetailsDrawer } from './product-details-drawer';
 import { ProductDrawer } from './product-drawer';
 import { ProductsTable, productStatus, type ProductStatus } from './products-table';
@@ -27,6 +28,7 @@ const FILTERS: ProductStatus[] = ['Not cut yet', 'In production', 'Packed'];
 export const ProductsView = () => {
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = !!role && PRODUCT_EDIT_ROLES.includes(role);
+  const isAdmin = role === 'ADMIN';
   const t = useT();
 
   const { data, error, loading, reload } = useApiData(() => api.listProducts(), []);
@@ -40,6 +42,14 @@ export const ProductsView = () => {
   const [addOpen, setAddOpen] = useState<{ open: boolean; key: number }>({ open: false, key: 0 });
   const [viewing, setViewing] = useState<string | null>(null);
   const [highlightCode, flash] = useHighlight();
+
+  // Admin only: the products an Admin deleted, loaded when that view is opened.
+  const [showDeleted, setShowDeleted] = useState(false);
+  const deleted = useApiData(
+    () => (isAdmin && showDeleted ? api.listProducts(undefined, 'deleted') : Promise.resolve(null)),
+    [isAdmin, showDeleted],
+  );
+  const [restoring, setRestoring] = useState<string | null>(null);
 
   const openAdd = () => setAddOpen((d) => ({ open: true, key: d.key + 1 }));
 
@@ -75,6 +85,32 @@ export const ProductsView = () => {
 
   const handleImageChanged = (code: string, imageUrl: string) =>
     setProducts((list) => list.map((p) => (p.productCode === code ? { ...p, imageUrl } : p)));
+
+  const handleDetailsChanged = (code: string, items: Item[], sizes: Size[]) =>
+    setProducts((list) => list.map((p) => (p.productCode === code ? { ...p, items, sizes } : p)));
+
+  const restore = async (code: string) => {
+    setRestoring(code);
+    try {
+      await api.restoreProduct(code);
+      await Promise.all([reload(), showDeleted ? deleted.reload() : Promise.resolve()]);
+      toast(() => tNow('{code} restored', { code }));
+      flash(code);
+    } catch (err) {
+      toast(() => errorMessage(err));
+    } finally {
+      setRestoring(null);
+    }
+  };
+
+  const handleDeleted = (code: string) => {
+    setViewing(null);
+    setProducts((list) => list.filter((p) => p.productCode !== code));
+    toast(() => tNow('{code} deleted', { code }), {
+      duration: 10000,
+      action: { label: () => tNow('Undo'), onClick: () => void restore(code) },
+    });
+  };
 
   if (loading && !data) return <PageSkeleton />;
 
@@ -130,21 +166,63 @@ export const ProductsView = () => {
       ) : (
         <>
           <div role="group" aria-label={t('Filter by status')} className="mb-4 flex flex-wrap gap-2">
-            <Chip pressed={status === 'All'} onToggle={() => setStatus('All')} count={products.length}>
+            <Chip
+              pressed={!showDeleted && status === 'All'}
+              onToggle={() => {
+                setShowDeleted(false);
+                setStatus('All');
+              }}
+              count={products.length}
+            >
               {t('All')}
             </Chip>
             {FILTERS.map((s) => (
               <Chip
                 key={s}
-                pressed={status === s}
-                onToggle={() => setStatus(status === s ? 'All' : s)}
+                pressed={!showDeleted && status === s}
+                onToggle={() => {
+                  setShowDeleted(false);
+                  setStatus(status === s && !showDeleted ? 'All' : s);
+                }}
                 count={products.filter((p) => productStatus(p) === s).length}
               >
                 {t(s)}
               </Chip>
             ))}
+            {isAdmin && (
+              <Chip tone="production" pressed={showDeleted} onToggle={() => setShowDeleted((v) => !v)}>
+                {t('Deleted')}
+              </Chip>
+            )}
           </div>
 
+          {showDeleted ? (
+            <Card>
+              {deleted.loading ? (
+                <LoadingBlock label={t('Loading')} className="h-40 rounded-md bg-surface-100" />
+              ) : deleted.error ? (
+                <EmptyState
+                  icon={<CloudOff size={20} strokeWidth={1.8} />}
+                  title={t('Could not load deleted products')}
+                  message={deleted.error}
+                  action={<Button onClick={() => void deleted.reload()}>{t('Try again')}</Button>}
+                />
+              ) : (deleted.data?.products ?? []).length === 0 ? (
+                <EmptyState
+                  icon={<ArchiveRestore size={20} strokeWidth={1.8} />}
+                  title={t('No deleted products')}
+                  message={t('Products an admin deletes show here and can be restored.')}
+                />
+              ) : (
+                <ProductsTable
+                  products={(deleted.data?.products ?? []).filter((p) => !query.trim() || p.productCode.toLowerCase().includes(query.trim().toLowerCase()))}
+                  highlightCode={null}
+                  restoring={restoring}
+                  onRestore={(p) => void restore(p.productCode)}
+                />
+              )}
+            </Card>
+          ) : (
           <Card>
             {visible.length > 0 ? (
               <ProductsTable products={visible} highlightCode={highlightCode} onView={(p) => setViewing(p.productCode)} />
@@ -170,6 +248,7 @@ export const ProductsView = () => {
               />
             )}
           </Card>
+          )}
         </>
       )}
 
@@ -185,8 +264,11 @@ export const ProductsView = () => {
         open={viewing !== null}
         productCode={viewing}
         canEdit={canEdit}
+        canDelete={isAdmin}
         onClose={() => setViewing(null)}
         onImageChanged={handleImageChanged}
+        onDetailsChanged={handleDetailsChanged}
+        onDeleted={handleDeleted}
       />
     </>
   );

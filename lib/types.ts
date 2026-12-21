@@ -40,13 +40,36 @@ export interface ProductSummary {
   receivedAt: string;
   topHasLining?: boolean;
   bottomHasLining?: boolean;
+  /** Components the product is made of, e.g. ['Top', 'Bottom']. Missing from an older backend. */
+  items?: Item[];
+  /** Sizes the product comes in, e.g. ['M', 'L', 'XL']. */
+  sizes?: Size[];
+  hasTop?: boolean;
+  hasBottom?: boolean;
+  hasDupatta?: boolean;
+  /** False once an Admin deleted it (only listed with ?status=deleted or all). */
+  isActive?: boolean;
   totalCut: number;
   totalRejected: number;
   packedReady: number;
 }
 
+/** How a raw material bundle is counted. A bundle keeps the unit of its first delivery. */
+export type Unit = 'PIECES' | 'METERS';
+
 export interface Bundle {
   item: Item;
+  /** Missing from an older backend, which only knew meters. */
+  unit?: Unit;
+  /** In the bundle's unit. */
+  receivedQuantity?: number;
+  rejectedQuantity?: number;
+  receivedPieces?: number;
+  rejectedPieces?: number;
+  /** Already sent to Cutting, in the bundle's unit. */
+  sentToCutting?: number;
+  /** received − rejected − sent to Cutting: the most that can still be sent. */
+  availableQuantity?: number;
   bundleNumber: string | null;
   receivedMeters: number;
   rejectedMeters: number;
@@ -59,10 +82,30 @@ export interface Bundle {
 /** One bundle in POST /products/:productCode/raw-materials */
 export interface ReceiveBundle {
   item: Item;
-  meters: number;
-  rejectedMeters?: number;
+  unit: Unit;
+  quantity: number;
+  rejectedQuantity?: number;
   reason?: string;
   bundleNumber?: string;
+}
+
+/** One line of POST /products/:productCode/send-to-cutting, in the bundle's unit. */
+export interface CuttingTransferEntry {
+  item: Item;
+  quantity: number;
+}
+
+/** A row of GET /products/:productCode/cutting-transfers */
+export interface CuttingTransfer {
+  id: number;
+  productCode: string;
+  item: Item;
+  quantity: number;
+  unit: Unit;
+  sentAt: string;
+  sentBy: string | null;
+  editedAt: string | null;
+  editedBy: string | null;
 }
 
 /** Numbers for one product + department + item + size (size null = no size yet: Cutting, Stitching before a tailor) */
@@ -149,9 +192,17 @@ export interface Assignment {
   rejectedQty: number;
   openQty: number;
   status: string;
+  /** When the pieces were given out (for Outsource: when they were sent to the company). */
   assignedAt: string;
   completedAt: string | null;
+  /** Job Work: done in the factory, or sent to an outside company. Missing from an older backend. */
+  workType?: WorkType;
+  /** Outsource only. */
+  companyName?: string | null;
+  createdBy?: string | null;
 }
+
+export type WorkType = 'IN_HOUSE' | 'OUTSOURCE';
 
 /** One row of GET /production/:productCode/history */
 export interface HistoryEntry {
@@ -168,6 +219,11 @@ export interface HistoryEntry {
   worker: string | null;
   by: string;
   at: string;
+  /** Set once the entry was corrected. */
+  editedAt?: string | null;
+  editedBy?: string | null;
+  workType?: WorkType | null;
+  companyName?: string | null;
 }
 
 export interface ProductInfo {
@@ -177,7 +233,25 @@ export interface ProductInfo {
   receivedAt: string;
   topHasLining: boolean;
   bottomHasLining: boolean;
+  items?: Item[];
+  sizes?: Size[];
+  hasTop?: boolean;
+  hasBottom?: boolean;
+  hasDupatta?: boolean;
 }
+
+/** What PATCH /products/:productCode can change. Send only what changes. */
+export interface ProductChanges {
+  hasTop?: boolean;
+  hasBottom?: boolean;
+  hasDupatta?: boolean;
+  topHasLining?: boolean;
+  bottomHasLining?: boolean;
+  sizes?: Size[];
+}
+
+/** Which list GET /products returns. deleted and all are Admin only. */
+export type ProductListStatus = 'active' | 'deleted' | 'all';
 
 /** GET /products/:productCode */
 export interface ProductDetail {
@@ -245,6 +319,8 @@ export interface InTransit {
 
 export interface ProductProgress {
   productCode: string;
+  /** Components the product is made of. Missing from an older backend. */
+  items?: Item[];
   imageUrl: string | null;
   receivedAt: string;
   cut: number;

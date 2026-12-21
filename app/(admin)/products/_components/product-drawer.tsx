@@ -1,14 +1,18 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
-import { Checkbox, Field, FieldGroup, Input, describedBy } from '@/components/ui/field';
+import { Field, Input, describedBy } from '@/components/ui/field';
 import { ImagePicker } from '@/components/ui/image-picker';
+import { useApiData } from '@/hooks/use-api-data';
+import { useAuthStore } from '@/lib/auth-store';
+import { useSizesStore } from '@/lib/sizes-store';
 import { ApiError, api, errorMessage } from '@/lib/api';
-import { ITEMS } from '@/lib/constants';
 import { useT } from '@/lib/i18n';
-import type { Item, ProductSummary } from '@/lib/types';
+import { sortSizes } from '@/lib/products';
+import type { ProductSummary } from '@/lib/types';
+import { ComponentsField, SizesField, type ComponentsValue } from './product-fields';
 import {
   PRODUCT_FIELD_ORDER,
   emptyProductForm,
@@ -28,10 +32,15 @@ interface ProductDrawerProps {
 const FIELD_ID: Record<keyof ProductFormErrors, string> = {
   productCode: 'product-code',
   image: 'product-image',
-  rawMaterials: 'product-raw-Top',
+  items: 'product-item-Top',
+  // The first size box; its id depends on the sizes loaded.
+  sizes: '',
 };
 
-/** Register a product: its Product ID and a photo (uploaded to Cloudinary by the backend). */
+const focusField = (key: keyof ProductFormErrors) =>
+  (key === 'sizes' ? document.querySelector<HTMLElement>('[id^="product-size-"]') : document.getElementById(FIELD_ID[key]))?.focus();
+
+/** Register a product: Product ID, photo (uploaded to Cloudinary by the backend), components and sizes. */
 export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDrawerProps) => {
   const [values, setValues] = useState<ProductFormValues>(emptyProductForm);
   const [errors, setErrors] = useState<ProductFormErrors>({});
@@ -43,6 +52,26 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
 
+  // Only active sizes can be given to a new product.
+  const sizesData = useApiData(() => (open ? api.listSizes() : Promise.resolve(null)), [open]);
+  const sizeOptions = useMemo(
+    () => (sizesData.data ? sortSizes(sizesData.data.filter((s) => s.isActive)).map((s) => s.name) : null),
+    [sizesData.data],
+  );
+  // Only an Admin can add to the Sizes list (as on the Sizes page).
+  const isAdmin = useAuthStore((st) => st.user?.role) === 'ADMIN';
+  const addSize = async (name: string) => {
+    await api.createSize(name);
+    await sizesData.reload();
+    void useSizesStore.getState().load(true);
+  };
+
+  // Most products come in every size, so all are ticked until the user changes them.
+  const [sizesTouched, setSizesTouched] = useState(false);
+  useEffect(() => {
+    if (sizeOptions && !sizesTouched) setValues((v) => ({ ...v, sizes: sizeOptions }));
+  }, [sizeOptions, sizesTouched]);
+
   const update = <K extends keyof ProductFormValues>(key: K, value: ProductFormValues[K]) => {
     const next = { ...values, [key]: value };
     setValues(next);
@@ -50,18 +79,11 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
     if (submitted) setErrors(validateProduct(next, takenCodes).errors ?? {});
   };
 
-  /** Unticking Top / Bottom also clears its lining, since there is nothing to line. */
-  const toggleRawMaterial = (item: Item, on: boolean) => {
-    const rawMaterials = ITEMS.filter((i) => (i === item ? on : values.rawMaterials.includes(i)));
-    const next = {
-      ...values,
-      rawMaterials,
-      topHasLining: rawMaterials.includes('Top') && values.topHasLining,
-      bottomHasLining: rawMaterials.includes('Bottom') && values.bottomHasLining,
-    };
-    setValues(next);
+  const setComponents = (next: ComponentsValue) => {
+    const merged = { ...values, ...next };
+    setValues(merged);
     setFormError(null);
-    if (submitted) setErrors(validateProduct(next, takenCodes).errors ?? {});
+    if (submitted) setErrors(validateProduct(merged, takenCodes).errors ?? {});
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -72,21 +94,19 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
     if (result.errors) {
       setErrors(result.errors);
       const first = PRODUCT_FIELD_ORDER.find((k) => result.errors[k]);
-      if (first) document.getElementById(FIELD_ID[first])?.focus();
+      if (first) focusField(first);
       return;
     }
 
     setSaving(true);
     try {
-      const { product } = await api.createProduct(result.data.productCode, result.data.image, result.data.rawMaterials, {
-        topHasLining: result.data.topHasLining,
-        bottomHasLining: result.data.bottomHasLining,
-      });
+      const { productCode, image, items, topHasLining, bottomHasLining, sizes } = result.data;
+      const { product } = await api.createProduct(productCode, image, items, { topHasLining, bottomHasLining }, sizes);
       onSaved({ ...product, totalCut: 0, totalRejected: 0, packedReady: 0 });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         setErrors({ productCode: e.message });
-        document.getElementById(FIELD_ID.productCode)?.focus();
+        focusField('productCode');
       } else {
         setFormError(e);
       }
@@ -99,7 +119,7 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
       open={open}
       onClose={saving ? () => undefined : onClose}
       title={t('Add product')}
-      description={t('Register a product with its Product ID and a photo. The receiving date is set automatically.')}
+      description={t('Register a product with its Product ID, photo, components and sizes. The receiving date is set automatically.')}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>
@@ -143,45 +163,26 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
           />
         </Field>
 
-        <FieldGroup
-          id="product-raw"
-          legend={t('Raw material')}
-          required
-          help={t('Tick the fabric items this product is made of.')}
-          error={err(errors.rawMaterials)}
-        >
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            {ITEMS.map((item) => (
-              <Checkbox
-                key={item}
-                id={`product-raw-${item}`}
-                label={t(item)}
-                checked={values.rawMaterials.includes(item)}
-                aria-invalid={Boolean(errors.rawMaterials) || undefined}
-                onChange={(e) => toggleRawMaterial(item, e.target.checked)}
-              />
-            ))}
-          </div>
-        </FieldGroup>
+        <ComponentsField
+          idPrefix="product"
+          value={{ items: values.items, topHasLining: values.topHasLining, bottomHasLining: values.bottomHasLining }}
+          onChange={setComponents}
+          error={err(errors.items)}
+        />
 
-        <FieldGroup id="product-lining" legend={t('Lining')} help={t('Cutting cuts a lining part only for items ticked here. It can be changed until that item is cut.')}>
-          <div className="flex flex-col gap-2">
-            <Checkbox
-              id="product-top-lining"
-              label={t('Top has lining')}
-              checked={values.topHasLining}
-              disabled={!values.rawMaterials.includes('Top')}
-              onChange={(e) => update('topHasLining', e.target.checked)}
-            />
-            <Checkbox
-              id="product-bottom-lining"
-              label={t('Bottom has lining')}
-              checked={values.bottomHasLining}
-              disabled={!values.rawMaterials.includes('Bottom')}
-              onChange={(e) => update('bottomHasLining', e.target.checked)}
-            />
-          </div>
-        </FieldGroup>
+        <SizesField
+          idPrefix="product"
+          options={sizeOptions}
+          loadError={sizesData.error}
+          onRetry={() => void sizesData.reload()}
+          onAddSize={isAdmin ? addSize : undefined}
+          value={values.sizes}
+          error={err(errors.sizes)}
+          onChange={(sizes) => {
+            setSizesTouched(true);
+            update('sizes', sizes);
+          }}
+        />
 
         {formError !== null && (
           <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">

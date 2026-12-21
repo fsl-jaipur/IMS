@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ITEMS } from '@/lib/constants';
 import { PRODUCT_CODE_PATTERN } from '@/lib/logic';
-import type { Item } from '@/lib/types';
+import type { Item, Size } from '@/lib/types';
 
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -9,16 +9,25 @@ export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 export interface ProductFormValues {
   productCode: string;
   image: File | null;
-  /** Fabric items this style is made of (Top, Bottom, Dupatta). */
-  rawMaterials: Item[];
-  /** Cutting also cuts a lining part for the Top / Bottom of this style. */
+  /** Components this product is made of (Top, Bottom, Dupatta). */
+  items: Item[];
+  /** Cutting also cuts a lining part for the Top / Bottom of this product. */
   topHasLining: boolean;
   bottomHasLining: boolean;
+  /** Sizes the product comes in, from the Sizes list. */
+  sizes: Size[];
 }
 
-export type ProductFormErrors = Partial<Record<'productCode' | 'image' | 'rawMaterials', string>>;
+export type ProductFormErrors = Partial<Record<'productCode' | 'image' | 'items' | 'sizes', string>>;
 
-export const emptyProductForm = (): ProductFormValues => ({ productCode: '', image: null, rawMaterials: [], topHasLining: false, bottomHasLining: false });
+export const emptyProductForm = (): ProductFormValues => ({
+  productCode: '',
+  image: null,
+  items: [],
+  topHasLining: false,
+  bottomHasLining: false,
+  sizes: [],
+});
 
 /** Same rules as the backend, so most mistakes are caught before upload. */
 const productSchema = (takenCodes: Set<string>) =>
@@ -31,9 +40,10 @@ const productSchema = (takenCodes: Set<string>) =>
       .regex(PRODUCT_CODE_PATTERN, 'Use letters, numbers, - and _ only (no spaces)')
       .refine((code) => !takenCodes.has(code.toUpperCase()), 'This Product ID is already registered'),
     image: imageSchema,
-    rawMaterials: z.array(z.enum(ITEMS as [Item, ...Item[]])).min(1, 'Choose at least one raw material'),
+    items: z.array(z.enum(ITEMS as [Item, ...Item[]])).min(1, 'Choose at least one component'),
     topHasLining: z.boolean(),
     bottomHasLining: z.boolean(),
+    sizes: z.array(z.string()).min(1, 'Choose at least one size'),
   });
 
 export const imageSchema = z
@@ -45,9 +55,10 @@ export const imageSchema = z
 export interface ValidProduct {
   productCode: string;
   image: File;
-  rawMaterials: Item[];
+  items: Item[];
   topHasLining: boolean;
   bottomHasLining: boolean;
+  sizes: Size[];
 }
 
 export const validateProduct = (
@@ -65,4 +76,4 @@ export const validateProduct = (
 };
 
 /** Order in which errors are checked, used to focus the first invalid field. */
-export const PRODUCT_FIELD_ORDER: (keyof ProductFormErrors)[] = ['productCode', 'image', 'rawMaterials'];
+export const PRODUCT_FIELD_ORDER: (keyof ProductFormErrors)[] = ['productCode', 'image', 'items', 'sizes'];

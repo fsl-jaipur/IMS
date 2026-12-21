@@ -4,6 +4,8 @@ import {
   cuttingSummary,
   emptyCuttingForm,
   lineKey,
+  bundlesAtCutting,
+  inputParts,
   partsFor,
   validateCutting,
   validateQtyLines,
@@ -52,6 +54,8 @@ describe('partsFor', () => {
     expect(partsFor(noLining)).toEqual(['Front', 'Back', 'Sleeves', 'Bottom', 'Dupatta']);
     expect(partsFor(topLining, 'Top')).toEqual(['Front', 'Back', 'Sleeves', 'Top lining']);
     expect(partsFor({ topHasLining: false, bottomHasLining: true }, 'Bottom')).toEqual(['Bottom', 'Bottom lining']);
+    // Only the product's own components.
+    expect(partsFor(topLining, undefined, ['Top', 'Dupatta'])).toEqual(['Front', 'Back', 'Sleeves', 'Top lining', 'Dupatta']);
   });
 });
 
@@ -76,6 +80,44 @@ describe('cuttingSummary', () => {
     const s = cuttingSummary([], [], topLining);
     expect(s.items[0].parts.map((p) => p.part)).toEqual(['Front', 'Back', 'Sleeves', 'Top lining']);
     expect(s.items[0]).toMatchObject({ sets: 0, short: [] });
+  });
+});
+
+describe('bundlesAtCutting', () => {
+  const b = (item: 'Top' | 'Bottom' | 'Dupatta', sentToCutting?: number) =>
+    ({ item, bundleNumber: null, receivedMeters: 100, rejectedMeters: 0, rejectionReason: null, usedMeters: 0, remainingMeters: 100, receivedAt: '', sentToCutting });
+
+  it('keeps only bundles the store has sent to Cutting, for the product\'s own components', () => {
+    const got = bundlesAtCutting([b('Top', 40), b('Bottom', 0), b('Dupatta', 10)], ['Top', 'Bottom']);
+    expect(Object.keys(got)).toEqual(['Top']);
+  });
+
+  it('treats a received bundle as enough when the backend reports no sends', () => {
+    expect(Object.keys(bundlesAtCutting([b('Top')]))).toEqual(['Top']);
+  });
+});
+
+describe('Bottom with lining', () => {
+  const both = { topHasLining: false, bottomHasLining: true };
+  const parts = partsFor(both);
+
+  it('asks for one box for Bottom and its lining', () => {
+    expect(inputParts(parts)).toEqual(['Front', 'Back', 'Sleeves', 'Bottom', 'Dupatta']);
+  });
+
+  it('sends the same cut and rejected numbers for the lining', () => {
+    const r = validateCutting(
+      form((f) => {
+        f.cut.Bottom = '40';
+        f.rejects = [{ id: 1, part: 'Bottom', qty: '2', reason: 'Torn' }];
+      }),
+      bundles,
+      parts,
+    );
+    expect(r.body?.parts).toEqual([
+      { part: 'Bottom', cutQty: 40, rejectedQty: 2, reason: 'Torn' },
+      { part: 'Bottom lining', cutQty: 40, rejectedQty: 2, reason: 'Torn' },
+    ]);
   });
 });
 
@@ -130,7 +172,7 @@ describe('validateCutting', () => {
     const r = validateCutting(v, bundles, parts);
     expect(r.errors).toEqual({
       cut: { Back: { key: 'Use whole pieces (0 or more)' } },
-      items: { Dupatta: { key: '{item} fabric has not been received yet', vars: { item: 'Dupatta' } } },
+      items: { Dupatta: { key: '{item} raw material has not been sent to Cutting yet', vars: { item: 'Dupatta' } } },
       meters: { Top: { key: 'Only {m} m of this fabric is left', vars: { m: 40 } } },
       rejects: {
         7: { qty: { key: 'Use whole pieces, more than 0' }, reason: { key: 'Give a reason for the rejected pieces' } },

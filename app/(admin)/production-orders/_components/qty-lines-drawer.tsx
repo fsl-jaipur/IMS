@@ -149,7 +149,7 @@ export const QtyLinesDrawer = (p: QtyLinesDrawerProps) => {
                       invalid={Boolean(err)}
                       aria-label={t(p.inputAria, { item: t(l.item), size: l.size ?? '' }).replace(/\s+:/, ':').replace(/\s{2,}/g, ' ')}
                       aria-describedby={err ? `${id}-error` : undefined}
-                      className="tabular ml-auto w-24 text-right"
+                      className="tabular ml-auto w-24"
                       onChange={(e) => change({ ...values, [key]: e.target.value.trim() })}
                     />
                     {err && (

@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCheck, CloudOff, Inbox, PackageCheck, PackageSearch, RefreshCw, Send, Shirt, UserRoundPlus, XCircle } from 'lucide-react';
+import { CheckCheck, CloudOff, Inbox, PackageCheck, PackageSearch, Pencil, RefreshCw, Send, Shirt, UserRoundPlus, XCircle } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,13 +16,15 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
 import { DASHBOARD_ROLES, STAGES } from '@/lib/constants';
+import { correctionPath, historyCorrection } from '@/lib/corrections';
 import { deptSummary, rejectable, type DeptConfig } from '@/lib/departments';
 import { formatDateTime, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { useSizes } from '@/lib/sizes-store';
 import { toast } from '@/lib/toast-store';
-import type { Assignment, Role, StageCode } from '@/lib/types';
+import type { Assignment, HistoryEntry, Role, StageCode } from '@/lib/types';
 import { AssignDrawer } from './assign-drawer';
+import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { ProductList, useSelectedProduct } from './product-list';
 import { QtyLinesDrawer } from './qty-lines-drawer';
 import { RecordWorkDrawer } from './record-work-drawer';
@@ -90,14 +92,49 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   const open = (kind: DrawerKind, assignment: Assignment | null = null) =>
     setDrawer((d) => ({ kind, key: d.key + 1, assignment }));
   const close = () => setDrawer((d) => ({ ...d, kind: null }));
+  const [edit, setEdit] = useState<{ target: EditTarget | null; open: boolean; key: number }>({ target: null, open: false, key: 0 });
+  const openEdit = (target: EditTarget) => setEdit((e) => ({ target, open: true, key: e.key + 1 }));
+  const closeEdit = () => setEdit((e) => ({ ...e, open: false }));
 
   const current = detail.data && code && detail.data[0].product.productCode === code ? detail.data : null;
   const summary = useMemo(() => (current ? deptSummary(config, current[0].stages, current[2], sizes) : null), [current, config, sizes]);
   const history = useMemo(() => (current ? current[1].filter((h) => h.stage === name).slice(0, 20) : []), [current, name]);
+  // Sizes this product comes in, in the Sizes list's order. An older backend sends none: then every size.
+  const productSizes = useMemo(() => {
+    const own = current?.[0].product.sizes;
+    if (!own || own.length === 0) return sizes;
+    return [...sizes.filter((s) => own.includes(s)), ...own.filter((s) => !sizes.includes(s))];
+  }, [current, sizes]);
   const assignments = useMemo(
     () => (current ? [...current[2]].sort((a, b) => Number(b.openQty > 0) - Number(a.openQty > 0)) : []),
     [current],
   );
+
+  /** Correction of a log entry, or null when that kind of entry is corrected elsewhere (or not at all). */
+  const editForHistory = (h: HistoryEntry): EditTarget | null => {
+    const kind = historyCorrection(h.action, config.path);
+    if (!kind || h.qty == null || !current) return null;
+    return {
+      path: correctionPath(kind, current[0].product.productCode, h.id, config.path),
+      summary: `${h.item ? `${t(h.item)} ${h.size ?? ''}`.trim() : ''} · ${formatDateTime(h.at)}`,
+      label: 'Pieces',
+      valueKey: 'qty',
+      current: h.qty,
+      ...(kind === 'reject' ? { reason: h.reason } : {}),
+    };
+  };
+  const editForAssignment = (a: Assignment): EditTarget | null => {
+    if (!current) return null;
+    const outsourced = a.workType === 'OUTSOURCE';
+    return {
+      path: correctionPath(outsourced ? 'outsource' : 'assignment', current[0].product.productCode, a.assignmentId, config.path),
+      summary: `${outsourced ? (a.companyName ?? t('Outsourced')) : (a.employeeName ?? t('No specific worker'))} · ${t(a.item)} ${a.size}`,
+      label: 'Pieces given',
+      valueKey: 'qty',
+      current: a.assignedQty,
+      ...(outsourced ? { companyName: a.companyName ?? '' } : {}),
+    };
+  };
 
   const T = summary?.totals;
   const lines = summary?.lines ?? [];
@@ -303,10 +340,14 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       {assignments.map((a) => (
                         <TR key={a.assignmentId}>
                           <TD>
-                            <p className="text-label text-ink">{a.employeeName ?? t('No specific worker')}</p>
+                            <p className="flex flex-wrap items-center gap-2 text-label text-ink">
+                              {a.workType === 'OUTSOURCE' ? (a.companyName ?? t('Outsourced')) : (a.employeeName ?? t('No specific worker'))}
+                              {a.workType === 'OUTSOURCE' && <Badge tone="production">{t('Outsourced')}</Badge>}
+                            </p>
                             <p className="text-caption text-ink-muted">
                               {a.employeeCode ? `${a.employeeCode} · ` : ''}
-                              {t('Given {date}', { date: formatDateTime(a.assignedAt) })}
+                              {t(a.workType === 'OUTSOURCE' ? 'Sent {date}' : 'Given {date}', { date: formatDateTime(a.assignedAt) })}
+                              {a.createdBy ? ` · ${a.createdBy}` : ''}
                             </p>
                           </TD>
                           <TD className="whitespace-nowrap">
@@ -322,7 +363,22 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                               <Badge tone="ok">{t('Done')}</Badge>
                             )}
                           </TD>
-                          <TD className="text-right">
+                          <TD className="whitespace-nowrap text-right">
+                            {canEdit && (
+                              <IconButton
+                                label={t('Edit {name}, {item} {size}', {
+                                  name: a.workType === 'OUTSOURCE' ? (a.companyName ?? t('Outsourced')) : (a.employeeName ?? t('No specific worker')),
+                                  item: t(a.item),
+                                  size: a.size,
+                                })}
+                                onClick={() => {
+                                  const target = editForAssignment(a);
+                                  if (target) openEdit(target);
+                                }}
+                              >
+                                <Pencil size={16} strokeWidth={1.8} />
+                              </IconButton>
+                            )}
                             {canEdit && a.openQty > 0 && (
                               <Button
                                 size="sm"
@@ -439,6 +495,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                         : h.action === 'COMPLETE' && !config.usesWorkers
                           ? t('Packed')
                           : t(a?.label ?? h.action);
+                    const editTarget = canEdit ? editForHistory(h) : null;
                     return (
                       <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 sm:px-6">
                         <div className="min-w-0">
@@ -448,13 +505,25 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                             {h.qty != null && (
                               <span className="tabular">· {tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>
                             )}
-                            {h.worker && <span className="text-ink-muted">· {h.worker}</span>}
+                            {(h.companyName ?? h.worker) && <span className="text-ink-muted">· {h.companyName ?? h.worker}</span>}
                           </p>
                           {h.reason && <p className="mt-0.5 text-caption text-danger">{h.reason}</p>}
+                          {h.editedAt && (
+                            <p className="mt-0.5 text-caption text-ink-muted">
+                              {t('Edited {when} by {name}', { when: formatDateTime(h.editedAt), name: h.editedBy ?? '–' })}
+                            </p>
+                          )}
                         </div>
-                        <p className="text-caption text-ink-muted">
-                          {formatDateTime(h.at)} · {h.by}
-                        </p>
+                        <div className="flex items-center gap-2">
+                          <p className="text-caption text-ink-muted">
+                            {formatDateTime(h.at)} · {h.by}
+                          </p>
+                          {editTarget && (
+                            <IconButton label={t('Edit this entry')} onClick={() => openEdit({ ...editTarget, summary: `${label} · ${editTarget.summary}` })}>
+                              <Pencil size={16} strokeWidth={1.8} />
+                            </IconButton>
+                          )}
+                        </div>
                       </li>
                     );
                   })}
@@ -465,6 +534,17 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
             {/* Forms */}
             {canEdit && (
               <>
+                <EditEntryDrawer
+                  key={`edit-${edit.key}`}
+                  open={edit.open}
+                  target={edit.target}
+                  onClose={closeEdit}
+                  onSaved={() => {
+                    closeEdit();
+                    toast(() => tNow('Entry corrected'));
+                    reloadAll();
+                  }}
+                />
                 <QtyLinesDrawer
                   key={`receive-${drawer.key}`}
                   open={drawer.kind === 'receive'}
@@ -510,7 +590,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       config={config}
                       productCode={current[0].product.productCode}
                       lines={toAssign}
-                      sizes={sizes}
+                      sizes={productSizes}
                       onClose={close}
                       onSaved={(n, worker) =>
                         worker

@@ -1,53 +1,180 @@
 'use client';
 
-import { useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
-import { Checkbox } from '@/components/ui/field';
 import { ProductImage } from '@/components/ui/product-image';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useApiData } from '@/hooks/use-api-data';
+import { useAuthStore } from '@/lib/auth-store';
+import { useSizesStore } from '@/lib/sizes-store';
 import { api, errorMessage } from '@/lib/api';
-import { PARTS, STAGES } from '@/lib/constants';
-import { formatMeters, formatNumber, formatShortDate } from '@/lib/format';
+import { ITEMS, PARTS, STAGES } from '@/lib/constants';
+import { bundleAvailable, bundleReceived, bundleRejected, bundleSent, bundleUnit } from '@/lib/fabric';
+import { formatNumber, formatQuantity, formatShortDate } from '@/lib/format';
 import { t as tNow, useT } from '@/lib/i18n';
+import { productItems, sortSizes } from '@/lib/products';
 import { toast } from '@/lib/toast-store';
+import type { Item, ProductChanges, ProductDetail, Size } from '@/lib/types';
+import { ComponentsField, SizesField, type ComponentsValue } from './product-fields';
+import { CuttingTransfers } from '../../fabric-rolls/_components/cutting-transfers';
+import { RawMaterialDeliveries } from '../../fabric-rolls/_components/raw-material-deliveries';
 import { imageSchema } from './product-form';
 import { LoadingBlock, Spinner } from '@/components/ui/spinner';
 
 interface ProductDetailsDrawerProps {
   open: boolean;
   productCode: string | null;
+  /** Admin and Account manager: photo, components, lining and sizes. */
   canEdit: boolean;
+  /** Admin only. */
+  canDelete?: boolean;
   onClose: () => void;
   onImageChanged: (productCode: string, imageUrl: string) => void;
+  /** Components or sizes were saved, so the list can show them. */
+  onDetailsChanged?: (productCode: string, items: Item[], sizes: Size[]) => void;
+  onDeleted?: (productCode: string) => void;
 }
 
-/** Read-only view of one product: photo, fabric bundles and every department's numbers. */
-export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onImageChanged }: ProductDetailsDrawerProps) => {
+interface Draft extends ComponentsValue {
+  sizes: Size[];
+}
+
+const draftOf = (d: ProductDetail): Draft => ({
+  // An older backend sends no components: fall back to the items that have parts to cut.
+  items: productItems(d.product) ?? ITEMS.filter((i) => d.cuttingParts.some((p) => p.item === i && p.required)),
+  topHasLining: Boolean(d.product.topHasLining),
+  bottomHasLining: Boolean(d.product.bottomHasLining),
+  sizes: d.product.sizes ?? [],
+});
+
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** Only what changed, as PATCH /products/:productCode expects. */
+const changesBetween = (saved: Draft, draft: Draft): ProductChanges => {
+  const c: ProductChanges = {};
+  const has = (d: Draft, i: Item) => d.items.includes(i);
+  if (has(saved, 'Top') !== has(draft, 'Top')) c.hasTop = has(draft, 'Top');
+  if (has(saved, 'Bottom') !== has(draft, 'Bottom')) c.hasBottom = has(draft, 'Bottom');
+  if (has(saved, 'Dupatta') !== has(draft, 'Dupatta')) c.hasDupatta = has(draft, 'Dupatta');
+  if (saved.topHasLining !== draft.topHasLining) c.topHasLining = draft.topHasLining;
+  if (saved.bottomHasLining !== draft.bottomHasLining) c.bottomHasLining = draft.bottomHasLining;
+  if (!sameList(saved.sizes, draft.sizes)) c.sizes = draft.sizes;
+  return c;
+};
+
+/** One product: photo, components and sizes (editable), fabric bundles and every department's numbers. */
+export const ProductDetailsDrawer = ({
+  open,
+  productCode,
+  canEdit,
+  canDelete = false,
+  onClose,
+  onImageChanged,
+  onDetailsChanged,
+  onDeleted,
+}: ProductDetailsDrawerProps) => {
   const { data, error, loading, reload } = useApiData(
     () => (productCode ? api.getProduct(productCode) : Promise.resolve(null)),
     [productCode],
   );
   const [uploading, setUploading] = useState(false);
-  /** The box the user just changed shows its new state while it is saved. */
-  const [pendingLining, setPendingLining] = useState<{ item: 'Top' | 'Bottom'; on: boolean } | null>(null);
   const t = useT();
 
-  /** An item's lining can change only until that item has been cut. */
-  const itemCut = (item: 'Top' | 'Bottom') => (data?.cuttingParts ?? []).some((p) => p.item === item && p.cut + p.rejected > 0);
-  const setLining = async (item: 'Top' | 'Bottom', on: boolean) => {
-    if (!productCode) return;
-    setPendingLining({ item, on });
+  /* components, lining and sizes */
+  const saved = useMemo(() => (data ? draftOf(data) : null), [data]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  useEffect(() => setDraft(saved), [saved]);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<unknown>(null);
+  const changes = saved && draft ? changesBetween(saved, draft) : {};
+  const dirty = Object.keys(changes).length > 0;
+  // Save sits in the footer, so bring a save error into view.
+  useEffect(() => {
+    if (saveError !== null) document.getElementById('save-error')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [saveError]);
+
+  // Every active size can be added; sizes the product already has stay listed even if hidden since.
+  const sizesData = useApiData(() => (open && canEdit ? api.listSizes() : Promise.resolve(null)), [open, canEdit]);
+  const sizeOptions = useMemo(() => {
+    if (!sizesData.data) return null;
+    const active = sortSizes(sizesData.data.filter((s) => s.isActive)).map((s) => s.name);
+    const extra = (saved?.sizes ?? []).filter((s) => !active.includes(s));
+    return [...active, ...extra];
+  }, [sizesData.data, saved]);
+
+  // Only an Admin can add to the Sizes list (as on the Sizes page).
+  const isAdmin = useAuthStore((st) => st.user?.role) === 'ADMIN';
+  const addSize = async (name: string) => {
+    await api.createSize(name);
+    await sizesData.reload();
+    void useSizesStore.getState().load(true);
+  };
+
+  /** Anything recorded for an item (fabric, cutting or pieces in a department) means it can't be removed. */
+  const locks = useMemo(() => {
+    const items: Partial<Record<Item, string>> = {};
+    const lining: Partial<Record<'Top' | 'Bottom', string>> = {};
+    const sizes: Partial<Record<Size, string>> = {};
+    if (!data) return { items, lining, sizes };
+    const cut = (i: Item) => data.cuttingParts.some((p) => p.item === i && p.cut + p.rejected > 0);
+    for (const i of ITEMS) {
+      const used =
+        cut(i) ||
+        data.rawMaterials.some((b) => b.item === i) ||
+        data.stages.some((r) => r.item === i && r.received + r.assigned + r.processed + r.rejected > 0);
+      if (used) items[i] = tNow('{item} already has fabric or pieces recorded, so it can’t be removed.', { item: tNow(i) });
+    }
+    for (const i of ['Top', 'Bottom'] as const) {
+      if (cut(i)) lining[i] = tNow('{item} has already been cut, so this cannot change.', { item: tNow(i) });
+    }
+    for (const r of data.stages) {
+      if (r.size && r.received + r.assigned + r.processed + r.rejected > 0) sizes[r.size] = 'in use';
+    }
+    return { items, lining, sizes };
+    // tNow reads the current language; `t` changes with it, so the hints follow the toggle.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, t]);
+
+  const saveDetails = async () => {
+    if (!productCode || !draft || !dirty) return;
+    // A plain string is an English key, translated when shown.
+    if (draft.items.length === 0) return setSaveError('Choose at least one component');
+    if (draft.sizes.length === 0) return setSaveError('Choose at least one size');
+    setSaving(true);
+    setSaveError(null);
     try {
-      await api.updateProductLining(productCode, item === 'Top' ? { topHasLining: on } : { bottomHasLining: on });
+      const r = await api.updateProduct(productCode, changes);
       await reload();
-      toast(() => tNow(on ? '{item} lining turned on' : '{item} lining turned off', { item: tNow(item) }));
+      onDetailsChanged?.(productCode, productItems(r.product) ?? draft.items, r.product.sizes ?? draft.sizes);
+      toast(() => tNow('Changes saved'));
+    } catch (err) {
+      setSaveError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  /* delete (Admin) */
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  useEffect(() => {
+    setConfirmDelete(false);
+    setSaveError(null);
+  }, [productCode, open]);
+  const deleteProduct = async () => {
+    if (!productCode) return;
+    setDeleting(true);
+    try {
+      await api.deleteProduct(productCode);
+      setConfirmDelete(false);
+      onDeleted?.(productCode);
     } catch (err) {
       toast(() => errorMessage(err));
     } finally {
-      setPendingLining(null);
+      setDeleting(false);
     }
   };
 
@@ -72,7 +199,9 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
   };
 
   const stagesWithRows = STAGES.filter((s) => s.code !== 'CUTTING').map((s) => ({ ...s, rows: data?.stages.filter((r) => r.stage === s.code) ?? [] }));
-  const cutParts = (data?.cuttingParts ?? []).filter((p) => p.required || p.cut + p.rejected > 0);
+  // "Bottom with lining" is one row: its lining is cut with it and always has the same numbers.
+  const bottomPaired = !!data?.product.bottomHasLining && (data?.cuttingParts ?? []).some((p) => p.part === 'Bottom' && p.required);
+  const cutParts = (data?.cuttingParts ?? []).filter((p) => (p.required || p.cut + p.rejected > 0) && !(bottomPaired && p.part === 'Bottom lining'));
   const cutSets = data?.stages.filter((r) => r.stage === 'CUTTING' && !r.size) ?? [];
 
   return (
@@ -81,7 +210,51 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
       onClose={onClose}
       title={productCode ?? t('Product')}
       description={data && !loading ? t('Received {date}', { date: formatShortDate(data.product.receivedAt.slice(0, 10)) }) : undefined}
-      footer={<Button onClick={onClose}>{t('Close')}</Button>}
+      footer={
+        confirmDelete && productCode ? (
+          <div role="alertdialog" aria-labelledby="delete-confirm-text" className="flex w-full flex-wrap items-center gap-3">
+            <p id="delete-confirm-text" className="mr-auto text-label text-ink">
+              {t('Delete {code}? It leaves every department. You can undo this.', { code: productCode })}
+            </p>
+            <Button onClick={() => setConfirmDelete(false)} disabled={deleting} autoFocus>
+              {t('Cancel')}
+            </Button>
+            <Button variant="danger" loading={deleting} onClick={() => void deleteProduct()}>
+              {t('Delete')}
+            </Button>
+          </div>
+        ) : (
+          <>
+            {canDelete && data && !loading && (
+              <Button variant="ghost" className="mr-auto !text-danger" disabled={saving} onClick={() => setConfirmDelete(true)}>
+                <Trash2 aria-hidden size={16} strokeWidth={1.8} />
+                {t('Delete product')}
+              </Button>
+            )}
+            {canEdit && draft ? (
+              <>
+                {dirty && (
+                  <Button
+                    disabled={saving}
+                    onClick={() => {
+                      setDraft(saved);
+                      setSaveError(null);
+                    }}
+                  >
+                    {t('Undo changes')}
+                  </Button>
+                )}
+                {/* Disabled until something changes; the × in the header closes the drawer. */}
+                <Button variant="primary" loading={saving} disabled={!dirty} onClick={() => void saveDetails()}>
+                  {t('Save changes')}
+                </Button>
+              </>
+            ) : (
+              <Button onClick={onClose}>{t('Close')}</Button>
+            )}
+          </>
+        )
+      }
     >
       {!productCode || loading ? (
         <LoadingBlock label={t('Loading')} className="h-40 rounded-md bg-surface-100" />
@@ -118,74 +291,113 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
             )}
           </section>
 
-          <section aria-labelledby="lining-title">
-            <h3 id="lining-title" className="text-heading text-ink">
-              {t('Lining')}
+          <section aria-labelledby="made-of-title">
+            <h3 id="made-of-title" className="text-heading text-ink">
+              {t('Components and sizes')}
             </h3>
-            {canEdit ? (
-              <div className="mt-2 flex flex-col gap-2">
-                {(['Top', 'Bottom'] as const).map((item) => {
-                  const saved = item === 'Top' ? data.product.topHasLining : data.product.bottomHasLining;
-                  const on = pendingLining?.item === item ? pendingLining.on : saved;
-                  const locked = itemCut(item);
-                  return (
-                    <Checkbox
-                      key={item}
-                      id={`lining-${item}`}
-                      label={t('{item} has lining', { item: t(item) })}
-                      help={locked ? t('{item} has already been cut, so this cannot change.', { item: t(item) }) : undefined}
-                      checked={!!on}
-                      disabled={locked || pendingLining !== null}
-                      onChange={(e) => void setLining(item, e.target.checked)}
-                    />
-                  );
-                })}
+            {canEdit && draft ? (
+              <div className="mt-3 flex flex-col gap-5">
+                <ComponentsField
+                  idPrefix="edit"
+                  value={draft}
+                  disabled={saving}
+                  lockedItems={locks.items}
+                  lockedLining={locks.lining}
+                  onChange={(next) => {
+                    setDraft({ ...draft, ...next });
+                    setSaveError(null);
+                  }}
+                />
+                <SizesField
+                  idPrefix="edit"
+                  options={sizeOptions}
+                  loadError={sizesData.error}
+                  onRetry={() => void sizesData.reload()}
+                  onAddSize={isAdmin ? addSize : undefined}
+                  value={draft.sizes}
+                  disabled={saving}
+                  lockedSizes={locks.sizes}
+                  onChange={(sizes) => {
+                    setDraft({ ...draft, sizes });
+                    setSaveError(null);
+                  }}
+                />
+                {saveError !== null && (
+                  <p id="save-error" role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
+                    {typeof saveError === 'string' ? t(saveError) : errorMessage(saveError)}
+                  </p>
+                )}
               </div>
             ) : (
-              <p className="mt-1 text-body text-ink">
-                {data.product.topHasLining || data.product.bottomHasLining
-                  ? [data.product.topHasLining && t('Top has lining'), data.product.bottomHasLining && t('Bottom has lining')].filter(Boolean).join(' · ')
-                  : t('No lining')}
-              </p>
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body">
+                <dt className="text-ink-muted">{t('Components')}</dt>
+                <dd className="text-ink">
+                  {(draft?.items ?? [])
+                    .map((i) =>
+                      (i === 'Top' && draft?.topHasLining) || (i === 'Bottom' && draft?.bottomHasLining)
+                        ? t('{item} (with lining)', { item: t(i) })
+                        : t(i),
+                    )
+                    .join(' · ') || '–'}
+                </dd>
+                <dt className="text-ink-muted">{t('Sizes')}</dt>
+                <dd className="text-ink">{draft?.sizes.join(', ') || '–'}</dd>
+              </dl>
             )}
           </section>
 
           <section aria-labelledby="bundles-title">
             <h3 id="bundles-title" className="text-heading text-ink">
-              {t('Fabric bundles')}
+              {t('Raw material')}
             </h3>
             {data.rawMaterials.length === 0 ? (
-              <p className="mt-1 text-body text-ink-muted">{t('No fabric received yet.')}</p>
+              <p className="mt-1 text-body text-ink-muted">{t('No raw material received yet.')}</p>
             ) : (
-              <Table label={t('Fabric bundles')} className="mt-2 rounded-md border border-border">
+              <Table label={t('Raw material')} className="mt-2 rounded-md border border-border">
                 <THead>
                   <tr>
                     <TH>{t('Bundle')}</TH>
                     <TH className="text-right">{t('Received')}</TH>
-                    <TH className="text-right">{t('Used')}</TH>
-                    <TH className="text-right">{t('Left')}</TH>
+                    <TH className="text-right">{t('Sent to Cutting')}</TH>
+                    <TH className="text-right">{t('In store')}</TH>
                   </tr>
                 </THead>
                 <TBody>
-                  {data.rawMaterials.map((b) => (
-                    <TR key={b.item}>
-                      <TD>
-                        <p className="text-label">{t(b.item)}</p>
-                        {b.rejectedMeters > 0 && (
-                          <p className="text-caption font-normal text-danger">
-                            {t('{m} rejected', { m: formatMeters(b.rejectedMeters) })} · {b.rejectionReason}
-                          </p>
-                        )}
-                      </TD>
-                      <TD className="tabular whitespace-nowrap text-right">{formatMeters(b.receivedMeters)}</TD>
-                      <TD className="tabular whitespace-nowrap text-right">{formatMeters(b.usedMeters)}</TD>
-                      <TD className="tabular whitespace-nowrap text-right text-label">{formatMeters(b.remainingMeters)}</TD>
-                    </TR>
-                  ))}
+                  {data.rawMaterials.map((b) => {
+                    const unit = bundleUnit(b);
+                    const rejected = bundleRejected(b);
+                    return (
+                      <TR key={b.item}>
+                        <TD>
+                          <p className="text-label">{t(b.item)}</p>
+                          {rejected > 0 && (
+                            <p className="text-caption font-normal text-danger">
+                              {t('{q} rejected', { q: formatQuantity(rejected, unit) })} · {b.rejectionReason}
+                            </p>
+                          )}
+                        </TD>
+                        <TD className="tabular whitespace-nowrap text-right">{formatQuantity(bundleReceived(b), unit)}</TD>
+                        <TD className="tabular whitespace-nowrap text-right">{formatQuantity(bundleSent(b), unit)}</TD>
+                        <TD className="tabular whitespace-nowrap text-right text-label">{formatQuantity(bundleAvailable(b), unit)}</TD>
+                      </TR>
+                    );
+                  })}
                 </TBody>
               </Table>
             )}
           </section>
+
+          {productCode && data && (
+            <RawMaterialDeliveries
+              productCode={productCode}
+              bundles={data.rawMaterials}
+              headingId="details-deliveries-title"
+              canEdit={canEdit}
+              onChanged={() => void reload()}
+            />
+          )}
+
+          {productCode && <CuttingTransfers productCode={productCode} headingId="details-transfers-title" canEdit={canEdit} onChanged={() => void reload()} />}
 
           <section aria-labelledby="stage-CUTTING">
             <h3 id="stage-CUTTING" className="flex items-center gap-2 text-heading text-ink">
@@ -206,7 +418,9 @@ export const ProductDetailsDrawer = ({ open, productCode, canEdit, onClose, onIm
                     .sort((a, b) => PARTS.findIndex((x) => x.part === a.part) - PARTS.findIndex((x) => x.part === b.part))
                     .map((p) => (
                       <TR key={p.part}>
-                        <TD className="whitespace-nowrap text-label">{t(p.part)}</TD>
+                        <TD className="whitespace-nowrap text-label">
+                          {bottomPaired && p.part === 'Bottom' ? t('{part} with lining', { part: t(p.part) }) : t(p.part)}
+                        </TD>
                         <TD className="tabular text-right">{formatNumber(p.cut)}</TD>
                         <TD className={`tabular text-right ${p.rejected > 0 ? 'text-danger' : ''}`}>{formatNumber(p.rejected)}</TD>
                       </TR>

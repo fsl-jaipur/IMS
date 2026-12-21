@@ -8,17 +8,20 @@ import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, Select, describedBy } from '@/components/ui/field';
 import { IconButton } from '@/components/ui/icon-button';
 import { api, errorMessage } from '@/lib/api';
-import { ITEMS, PARTS } from '@/lib/constants';
+import { PARTS } from '@/lib/constants';
 import {
   cuttingFieldOrder,
   emptyCuttingForm,
+  inputParts,
+  pairedLiningOf,
   partInputId,
   validateCutting,
   type CuttingFormErrors,
   type CuttingFormValues,
   type RejectPartLine,
 } from '@/lib/cutting';
-import { formatMeters } from '@/lib/format';
+import { bundleSent, bundleUnit } from '@/lib/fabric';
+import { formatMeters, formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import type { Bundle, Item, Part } from '@/lib/types';
 import { newRequestKey, tm } from './msg';
@@ -26,7 +29,10 @@ import { newRequestKey, tm } from './msg';
 interface RecordCuttingDrawerProps {
   open: boolean;
   productCode: string;
+  /** Bundles the store has sent to Cutting; a component without one can't be cut yet. */
   bundles: Partial<Record<Item, Bundle>>;
+  /** The product's own components. */
+  items: Item[];
   /** The parts this style cuts (lining only when the style has lining). */
   parts: Part[];
   onClose: () => void;
@@ -37,7 +43,7 @@ let nextRejectId = 1;
 const newReject = (): RejectPartLine => ({ id: nextRejectId++, part: '', qty: '', reason: '' });
 
 /** Record one cutting session: good pieces per part (no size), fabric used, and rejected pieces with reasons. */
-export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose, onSaved }: RecordCuttingDrawerProps) => {
+export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, onClose, onSaved }: RecordCuttingDrawerProps) => {
   const t = useT();
   const [values, setValues] = useState<CuttingFormValues>(emptyCuttingForm);
   const [errors, setErrors] = useState<CuttingFormErrors>({});
@@ -89,8 +95,12 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
     }
   };
 
-  const partsOf = (item: Item) => PARTS.filter((p) => p.item === item && parts.includes(p.part)).map((p) => p.part);
-  const cuttable = parts.filter((p) => bundles[PARTS.find((x) => x.part === p)!.item]);
+  // One box per input part: Bottom and its lining share one box ("Bottom with lining").
+  const boxes = inputParts(parts);
+  const partsOf = (item: Item) => PARTS.filter((p) => p.item === item && boxes.includes(p.part)).map((p) => p.part);
+  const cuttable = boxes.filter((p) => bundles[PARTS.find((x) => x.part === p)!.item]);
+  /** "Bottom with lining" when its lining is cut with it, else the part's name. */
+  const partLabel = (p: Part) => (pairedLiningOf(p, parts) ? t('{part} with lining', { part: t(p) }) : t(p));
 
   return (
     <Drawer
@@ -116,8 +126,9 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
           </p>
         )}
 
-        {ITEMS.map((item) => {
+        {items.map((item) => {
           const bundle = bundles[item];
+          const unit = bundle ? bundleUnit(bundle) : 'METERS';
           const itemError = tm(t, errors.items?.[item]);
           const metersError = tm(t, errors.meters?.[item]);
           const own = partsOf(item);
@@ -126,9 +137,13 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
               <legend className="flex flex-wrap items-center gap-2 px-1 text-heading text-ink">
                 {t(item)}
                 {bundle ? (
-                  <Badge tone="fabric">{t('{m} fabric left', { m: formatMeters(bundle.remainingMeters) })}</Badge>
+                  <Badge tone="fabric">
+                    {bundle.sentToCutting === undefined
+                      ? t('{m} fabric left', { m: formatMeters(bundle.remainingMeters) })
+                      : t('{q} sent to Cutting', { q: formatQuantity(bundleSent(bundle), unit) })}
+                  </Badge>
                 ) : (
-                  <Badge tone="muted">{t('Fabric not received')}</Badge>
+                  <Badge tone="muted">{t('Not sent to Cutting')}</Badge>
                 )}
               </legend>
               {itemError && (
@@ -137,7 +152,7 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
                 </p>
               )}
               {!bundle ? (
-                <p className="text-caption text-ink-muted">{t('This item cannot be cut until its fabric is received on the Raw material page.')}</p>
+                <p className="text-caption text-ink-muted">{t('This item can be cut once the Raw material department sends it to Cutting.')}</p>
               ) : (
                 <>
                   <p className="mb-1.5 text-label text-ink">{t('Good pieces cut')}</p>
@@ -148,7 +163,7 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
                       return (
                         <div key={part}>
                           <label htmlFor={id} className="mb-1 block text-caption text-ink-muted">
-                            {t(part)}
+                            {partLabel(part)}
                           </label>
                           <Input
                             id={id}
@@ -157,9 +172,9 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
                             placeholder="0"
                             value={values.cut[part] ?? ''}
                             invalid={Boolean(err)}
-                            aria-label={t('{part}: good pieces cut', { part: t(part) })}
+                            aria-label={t('{part}: good pieces cut', { part: partLabel(part) })}
                             aria-describedby={err ? `${id}-error` : undefined}
-                            className="tabular text-right"
+                            className="tabular"
                             onChange={(e) => setCut(part, e.target.value)}
                           />
                           {err && (
@@ -174,8 +189,10 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
                   {own.length > 1 && (
                     <p className="mt-2 text-caption text-ink-muted">{t('A complete {item} needs one of each part.', { item: t(item) })}</p>
                   )}
+                  {/* Meters used only make sense for material counted in meters. */}
+                  {unit === 'METERS' && (
                   <div className="mt-3">
-                    <Field id={`meters-${item}`} label={t('Fabric used (m)')} optional help={t('Taken off this bundle on the Raw material page.')} error={metersError}>
+                    <Field id={`meters-${item}`} label={t('Fabric used (m)')} optional help={t('Taken off this bundle.')} error={metersError}>
                       <Input
                         id={`meters-${item}`}
                         inputMode="decimal"
@@ -189,6 +206,7 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
                       />
                     </Field>
                   </div>
+                  )}
                 </>
               )}
             </fieldset>
@@ -225,7 +243,7 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
                         <option value="">{t('Choose')}</option>
                         {cuttable.map((p) => (
                           <option key={p} value={p}>
-                            {t(p)}
+                            {partLabel(p)}
                           </option>
                         ))}
                       </Select>
@@ -239,7 +257,7 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
                         value={r.qty}
                         invalid={Boolean(e.qty)}
                         aria-describedby={describedBy(id('qty'), undefined, tm(t, e.qty))}
-                        className="tabular text-right"
+                        className="tabular"
                         onChange={(ev) => setReject(r.id, { qty: ev.target.value.trim() })}
                       />
                     </Field>
@@ -263,7 +281,7 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, parts, onClose
               );
             })}
           </ul>
-          <Button className="mt-3" size="sm" onClick={addReject} disabled={values.rejects.length >= parts.length || cuttable.length === 0}>
+          <Button className="mt-3" size="sm" onClick={addReject} disabled={values.rejects.length >= boxes.length || cuttable.length === 0}>
             <Plus aria-hidden size={16} strokeWidth={1.8} />
             {t('Add rejected pieces')}
           </Button>

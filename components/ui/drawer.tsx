@@ -23,6 +23,9 @@ interface DrawerProps {
  * Right-side panel for forms. Esc and a click on the scrim close it; focus
  * moves to the first field, stays inside while open and returns afterwards.
  */
+/** Open drawers, newest last. Only the top one handles Esc and Tab (a drawer can open over another). */
+const openStack: symbol[] = [];
+
 export const Drawer = ({ open, onClose, title, description, children, footer }: DrawerProps) => {
   const t = useT();
   const [mounted, setMounted] = useState(false);
@@ -40,8 +43,11 @@ export const Drawer = ({ open, onClose, title, description, children, footer }: 
     if (!panel) return;
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     (panel.querySelector<HTMLElement>(FIRST_FIELD) ?? panel).focus();
+    const me = Symbol('drawer');
+    openStack.push(me);
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (openStack[openStack.length - 1] !== me) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         onCloseRef.current();
@@ -70,7 +76,9 @@ export const Drawer = ({ open, onClose, title, description, children, footer }: 
     document.body.classList.add('overflow-hidden');
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.body.classList.remove('overflow-hidden');
+      openStack.splice(openStack.indexOf(me), 1);
+      // The page stays locked while another drawer is still open.
+      if (openStack.length === 0) document.body.classList.remove('overflow-hidden');
       previous?.focus();
     };
   }, [open, mounted]);

@@ -1,16 +1,15 @@
 'use client';
 
-import { Eye, PackagePlus } from 'lucide-react';
+import { Eye, PackagePlus, Scissors } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { IconButton } from '@/components/ui/icon-button';
 import { ProductImage } from '@/components/ui/product-image';
-import { ProgressBar } from '@/components/ui/progress-bar';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
 import { ITEMS } from '@/lib/constants';
-import { isLow, usableMeters, type FabricRow, type FabricStatus } from '@/lib/fabric';
-import { formatMeters, formatNumber, formatShortDate } from '@/lib/format';
+import { bundleReceived, bundleUnit, type FabricRow, type FabricStatus } from '@/lib/fabric';
+import { formatQuantity, formatShortDate } from '@/lib/format';
 import { useT, type T } from '@/lib/i18n';
 import type { OverviewBundle, Tone } from '@/lib/types';
 
@@ -20,36 +19,14 @@ export const STATUS_TONE: Record<FabricStatus, Tone> = {
   'Fully received': 'ok',
 };
 
+/** Only what was received for the bundle, in its unit, and its bundle number. */
 const BundleCell = ({ bundle, t }: { bundle: OverviewBundle | undefined; t: T }) => {
   if (!bundle) return <span className="text-caption text-ink-muted">{t('Not received')}</span>;
-  const usable = usableMeters(bundle);
-  const low = isLow(bundle);
   return (
-    <div className="min-w-[132px]">
-      <p className="tabular flex items-center gap-1.5 text-label text-ink">
-        {formatNumber(bundle.remainingMeters)}
-        <span className="font-normal text-ink-muted">
-          / {formatNumber(usable)} {t('m')}
-        </span>
-        {low && (
-          <Badge tone="warn" dot={false}>
-            {t('Low')}
-          </Badge>
-        )}
-      </p>
-      <ProgressBar
-        className="mt-1.5"
-        size="sm"
-        tone={low ? 'warning' : 'fabric'}
-        value={bundle.remainingMeters}
-        max={usable}
-        label={t('{item}: {a} of {b} meters left', { item: t(bundle.item), a: formatNumber(bundle.remainingMeters), b: formatNumber(usable) })}
-      />
-      <p className="mt-1 text-caption text-ink-muted">
+    <div className="min-w-[120px]">
+      <p className="tabular text-label text-ink">{formatQuantity(bundleReceived(bundle), bundleUnit(bundle))}</p>
+      <p className="mt-0.5 text-caption text-ink-muted">
         {bundle.bundleNumber ? t('Bundle {n}', { n: bundle.bundleNumber }) : t('No bundle number')}
-        {bundle.rejectedMeters > 0 && (
-          <span className="text-danger"> · {t('{m} rejected', { m: formatMeters(bundle.rejectedMeters) })}</span>
-        )}
       </p>
     </div>
   );
@@ -60,11 +37,12 @@ interface RawMaterialTableProps {
   canReceive: boolean;
   highlightCode: string | null;
   onReceive: (productCode: string) => void;
+  onSendToCutting: (productCode: string) => void;
   onView: (productCode: string) => void;
 }
 
-/** One row per product: meters left in its Top, Bottom and Dupatta bundles. */
-export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, onView }: RawMaterialTableProps) => {
+/** One row per product: what is left in the store of its Top, Bottom and Dupatta bundles, in each bundle's unit. */
+export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, onSendToCutting, onView }: RawMaterialTableProps) => {
   const t = useT();
   return (
     <Table label={t('Fabric per product')}>
@@ -101,7 +79,11 @@ export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, o
             </TD>
             {ITEMS.map((item) => (
               <TD key={item}>
-                <BundleCell bundle={r.bundles[item]} t={t} />
+                {r.items.includes(item) || r.bundles[item] ? (
+                  <BundleCell bundle={r.bundles[item]} t={t} />
+                ) : (
+                  <span className="text-caption text-ink-muted">{t('Not in this product')}</span>
+                )}
               </TD>
             ))}
             <TD>
@@ -114,6 +96,17 @@ export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, o
                   >
                     <PackagePlus aria-hidden size={16} strokeWidth={1.8} />
                     {t('Receive')}
+                  </Button>
+                )}
+                {/* Any received bundle: the drawer loads the exact numbers and says when nothing is left to send. */}
+                {canReceive && ITEMS.some((i) => r.bundles[i]) && (
+                  <Button
+                    size="sm"
+                    onClick={() => onSendToCutting(r.productCode)}
+                    aria-label={t('Send raw material of {code} to Cutting', { code: r.productCode })}
+                  >
+                    <Scissors aria-hidden size={16} strokeWidth={1.8} />
+                    {t('Send to Cutting')}
                   </Button>
                 )}
                 <IconButton label={t('View {code}', { code: r.productCode })} onClick={() => onView(r.productCode)}>

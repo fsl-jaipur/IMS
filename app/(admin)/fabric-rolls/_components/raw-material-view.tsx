@@ -3,15 +3,13 @@
 import { CloudOff, Layers, PackagePlus, PackageSearch, RefreshCw, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useCallback, useMemo, useState } from 'react';
-import { PageHeader } from '@/components/admin/page-header';
-import { PageSkeleton } from '@/components/admin/page-skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/field';
-import { StatCard } from '@/components/ui/stat-card';
+import { LoadingBlock } from '@/components/ui/spinner';
 import { useApiData } from '@/hooks/use-api-data';
 import { useHighlight } from '@/hooks/use-highlight';
 import { useLiveUpdates } from '@/hooks/use-live-updates';
@@ -25,10 +23,11 @@ import { toast } from '@/lib/toast-store';
 import { ProductDetailsDrawer } from '../../products/_components/product-details-drawer';
 import { RawMaterialTable } from './raw-material-table';
 import { ReceiveFabricDrawer } from './receive-fabric-drawer';
+import { SendToCuttingDrawer } from './send-to-cutting-drawer';
 
-type Filter = 'All' | FabricStatus | 'Running low';
+type Filter = 'All' | FabricStatus;
 
-/** Raw material: fabric received per product and bundle, and how much is left after cutting. */
+/** Raw material department: what was received per product and bundle; receive it and send it to Cutting. Shown as a tab of Departments. */
 export const RawMaterialView = () => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
@@ -40,12 +39,13 @@ export const RawMaterialView = () => {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('All');
   const [receive, setReceive] = useState<{ open: boolean; code: string; key: number }>({ open: false, code: '', key: 0 });
+  const [sending, setSending] = useState<{ open: boolean; code: string; key: number }>({ open: false, code: '', key: 0 });
   const [viewing, setViewing] = useState<string | null>(null);
   const [highlightCode, flash] = useHighlight();
 
   const rows = useMemo(() => (data ? fabricRows(data.products, data.bundles) : []), [data]);
   const counts = useMemo(() => {
-    const c: Record<Filter, number> = { All: rows.length, 'Running low': rows.filter((r) => r.low).length } as Record<Filter, number>;
+    const c = { All: rows.length } as Record<Filter, number>;
     for (const s of FABRIC_STATUSES) c[s] = rows.filter((r) => r.status === s).length;
     return c;
   }, [rows]);
@@ -54,7 +54,7 @@ export const RawMaterialView = () => {
     const q = query.trim().toLowerCase();
     return rows.filter(
       (r) =>
-        (filter === 'All' || (filter === 'Running low' ? r.low : r.status === filter)) &&
+        (filter === 'All' || r.status === filter) &&
         (!q || r.productCode.toLowerCase().includes(q)),
     );
   }, [rows, query, filter]);
@@ -74,24 +74,29 @@ export const RawMaterialView = () => {
     flash(productCode);
   };
 
-  if (loading && !data) return <PageSkeleton />;
+  const openSend = (code: string) => setSending((d) => ({ open: true, code, key: d.key + 1 }));
+  const closeSend = () => setSending((d) => ({ ...d, open: false }));
+  const handleSent = (productCode: string, lines: number) => {
+    closeSend();
+    const vars = { code: productCode, n: lines };
+    toast(() => (lines === 1 ? tNow('{code}: {n} component sent to Cutting', vars) : tNow('{code}: {n} components sent to Cutting', vars)));
+    void reload();
+    flash(productCode);
+  };
 
-  const fabric = data?.fabric;
+  if (loading && !data) return <LoadingBlock label={t('Loading')} className="h-60 rounded-lg bg-surface-100" />;
 
   return (
     <>
-      <PageHeader
-        title={t('Raw material')}
-        subtitle={
-          <span className="inline-flex flex-wrap items-center gap-2">
-            {rows.length > 0 && counts['Not received'] === 0
-              ? t('Every product has fabric')
-              : tn(t, counts['Not received'] ?? 0, '{n} product waiting for fabric', '{n} products waiting for fabric')}
-            {data && <Badge tone={live ? 'ok' : 'muted'}>{live ? t('Live') : t('Not live')}</Badge>}
-          </span>
-        }
-        actions={
-          <>
+      {/* Inside the Departments page: no page title of its own, just the summary and actions. */}
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
+        <p className="inline-flex flex-wrap items-center gap-2 text-body text-ink-muted">
+          {rows.length > 0 && counts['Not received'] === 0
+            ? t('Every product has raw material')
+            : tn(t, counts['Not received'] ?? 0, '{n} product waiting for raw material', '{n} products waiting for raw material')}
+          {data && <Badge tone={live ? 'ok' : 'muted'}>{live ? t('Live') : t('Not live')}</Badge>}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
             <div className="relative">
               <Search
                 aria-hidden
@@ -111,12 +116,11 @@ export const RawMaterialView = () => {
             {canReceive && (
               <Button variant="primary" onClick={() => openReceive()} disabled={rows.length === 0}>
                 <PackagePlus aria-hidden size={16} strokeWidth={1.8} />
-                {t('Receive fabric')}
+                {t('Receive raw material')}
               </Button>
             )}
-          </>
-        }
-      />
+        </div>
+      </div>
 
       {error && !data ? (
         <Card>
@@ -134,20 +138,9 @@ export const RawMaterialView = () => {
         </Card>
       ) : (
         <>
-          {fabric && (
-            <section aria-label={t('Fabric totals')} className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <StatCard
-                tone="fabric"
-                label={t('Fabric received')}
-                value={formatNumber(Math.round(fabric.receivedMeters))}
-                unit={t('m')}
-                note={tn(t, fabric.bundles, '{n} bundle', '{n} bundles')}
-              />
-            </section>
-          )}
 
           <div role="group" aria-label={t('Filter by status')} className="mb-4 flex flex-wrap gap-2">
-            {(['All', ...FABRIC_STATUSES, 'Running low'] as Filter[]).map((f) => (
+            {(['All', ...FABRIC_STATUSES] as Filter[]).map((f) => (
               <Chip
                 key={f}
                 pressed={filter === f}
@@ -166,13 +159,14 @@ export const RawMaterialView = () => {
                 canReceive={canReceive}
                 highlightCode={highlightCode}
                 onReceive={openReceive}
+                onSendToCutting={openSend}
                 onView={setViewing}
               />
             ) : rows.length === 0 ? (
               <EmptyState
                 icon={<Layers size={20} strokeWidth={1.8} />}
                 title={t('No products yet')}
-                message={t('Add a product first, then receive its fabric here.')}
+                message={t('Add a product first, then receive its raw material here.')}
                 action={
                   canReceive ? (
                     <Link
@@ -215,6 +209,16 @@ export const RawMaterialView = () => {
           rows={rows}
           onClose={closeReceive}
           onSaved={handleSaved}
+        />
+      )}
+
+      {canReceive && sending.code && (
+        <SendToCuttingDrawer
+          key={sending.key}
+          open={sending.open}
+          productCode={sending.code}
+          onClose={closeSend}
+          onSaved={handleSent}
         />
       )}
 

@@ -4,32 +4,49 @@ import { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/admin/page-header';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
-import { ROLE_STAGE, STAGES } from '@/lib/constants';
+import { DASHBOARD_ROLES, ROLE_STAGE, STAGES } from '@/lib/constants';
 import { useT } from '@/lib/i18n';
 import { DEPARTMENTS } from '@/lib/departments';
 import type { StageCode } from '@/lib/types';
+import { RawMaterialView } from '../../fabric-rolls/_components/raw-material-view';
 import { CuttingView } from './cutting-view';
 import { DepartmentView } from './department-view';
 
-const PATH: Record<StageCode, string> = { CUTTING: 'cutting', STITCHING: 'stitching', JOB_WORK: 'job-work', FINISHING: 'finishing' };
+/** Raw material is the first department: the store that receives material and gives it to Cutting. */
+type Dept = 'RAW_MATERIAL' | StageCode;
 
-const readDept = (): StageCode | null => {
-  if (typeof window === 'undefined') return null;
-  const p = new URLSearchParams(window.location.search).get('dept');
-  return (Object.keys(PATH) as StageCode[]).find((k) => PATH[k] === p) ?? null;
+const PATH: Record<Dept, string> = {
+  RAW_MATERIAL: 'raw-material',
+  CUTTING: 'cutting',
+  STITCHING: 'stitching',
+  JOB_WORK: 'job-work',
+  FINISHING: 'finishing',
 };
 
-/** One tab per department. A department manager starts on their own department. */
+const TABS: { code: Dept; name: string }[] = [{ code: 'RAW_MATERIAL', name: 'Raw material' }, ...STAGES];
+
+const readDept = (): Dept | null => {
+  if (typeof window === 'undefined') return null;
+  const p = new URLSearchParams(window.location.search).get('dept');
+  return (Object.keys(PATH) as Dept[]).find((k) => PATH[k] === p) ?? null;
+};
+
+/** One tab per department, starting with Raw material. A department manager starts on their own department. */
 export const DepartmentsView = () => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
-  const [dept, setDept] = useState<StageCode>('CUTTING');
+  // Raw material is for Admin and Account manager only (as the backend allows).
+  const seesRaw = !!role && DASHBOARD_ROLES.includes(role);
+  const tabs = seesRaw ? TABS : TABS.filter((d) => d.code !== 'RAW_MATERIAL');
+  const [dept, setDept] = useState<Dept>('CUTTING');
 
   useEffect(() => {
-    setDept(readDept() ?? (role ? ROLE_STAGE[role] : undefined) ?? 'CUTTING');
-  }, [role]);
+    const asked = readDept();
+    const allowed = asked && (asked !== 'RAW_MATERIAL' || seesRaw) ? asked : null;
+    setDept(allowed ?? (role ? ROLE_STAGE[role] : undefined) ?? (seesRaw ? 'RAW_MATERIAL' : 'CUTTING'));
+  }, [role, seesRaw]);
 
-  const choose = (code: StageCode) => {
+  const choose = (code: Dept) => {
     setDept(code);
     const url = new URL(window.location.href);
     url.searchParams.set('dept', PATH[code]);
@@ -38,10 +55,10 @@ export const DepartmentsView = () => {
 
   return (
     <>
-      <PageHeader title={t('Departments')} subtitle={t('Cutting records parts and complete sets. Sizes start in Stitching, when pieces are given to a tailor.')} />
+      <PageHeader title={t('Departments')} subtitle={t('Raw material is received and sent to Cutting. Cutting records parts and complete sets. Sizes start in Stitching, when pieces are given to a tailor.')} />
 
       <div role="tablist" aria-label={t('Departments')} className="mb-6 flex flex-wrap gap-2">
-        {STAGES.map((s, i) => {
+        {tabs.map((s, i) => {
           const selected = s.code === dept;
           return (
             <button
@@ -64,7 +81,13 @@ export const DepartmentsView = () => {
       </div>
 
       <div id="department-panel" role="tabpanel" aria-labelledby={`tab-${dept}`}>
-        {dept === 'CUTTING' ? <CuttingView /> : <DepartmentView key={dept} config={DEPARTMENTS[dept]} />}
+        {dept === 'RAW_MATERIAL' ? (
+          <RawMaterialView />
+        ) : dept === 'CUTTING' ? (
+          <CuttingView />
+        ) : (
+          <DepartmentView key={dept} config={DEPARTMENTS[dept]} />
+        )}
       </div>
     </>
   );

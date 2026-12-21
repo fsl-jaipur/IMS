@@ -1,6 +1,6 @@
 'use client';
 
-import { CloudOff, PackageSearch, RefreshCw, Scissors, Send } from 'lucide-react';
+import { CloudOff, PackageSearch, Pencil, RefreshCw, Scissors, Send } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,6 @@ import { Card, CardHeader } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { IconButton } from '@/components/ui/icon-button';
 import { ProductImage } from '@/components/ui/product-image';
-import { ProgressBar } from '@/components/ui/progress-bar';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { useApiData } from '@/hooks/use-api-data';
@@ -17,20 +16,23 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
 import { DASHBOARD_ROLES, ITEMS } from '@/lib/constants';
-import { bundlesByItem, cuttingSummary, partsFor } from '@/lib/cutting';
-import { usableMeters } from '@/lib/fabric';
-import { formatDateTime, formatMeters, formatNumber, formatShortDate } from '@/lib/format';
+import { correctionPath, historyCorrection } from '@/lib/corrections';
+import { bundlesAtCutting, cuttingSummary, pairedLiningOf, partsFor, PAIRED_LINING } from '@/lib/cutting';
+import { bundleSent, bundleUnit } from '@/lib/fabric';
+import { formatDateTime, formatMeters, formatNumber, formatQuantity, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
-import type { HistoryEntry } from '@/lib/types';
+import { productItems } from '@/lib/products';
+import type { HistoryEntry, Part } from '@/lib/types';
 import { ProductList, useSelectedProduct } from './product-list';
+import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { RecordCuttingDrawer } from './record-cutting-drawer';
 import { SendPiecesDrawer } from './send-pieces-drawer';
 import { LoadingBlock } from '@/components/ui/spinner';
 
-const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching' };
+const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', SEND_TO_CUTTING: 'Material from store' };
 const NO_LINING = { topHasLining: false, bottomHasLining: false };
-const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok' } as const;
+const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok', SEND_TO_CUTTING: 'fabric' } as const;
 
 export const CuttingView = () => {
   const t = useT();
@@ -55,6 +57,9 @@ export const CuttingView = () => {
   const [drawer, setDrawer] = useState<{ kind: 'cut' | 'send' | null; key: number }>({ kind: null, key: 0 });
   const open = (kind: 'cut' | 'send') => setDrawer((d) => ({ kind, key: d.key + 1 }));
   const close = () => setDrawer((d) => ({ ...d, kind: null }));
+  const [edit, setEdit] = useState<{ target: EditTarget | null; open: boolean; key: number }>({ target: null, open: false, key: 0 });
+  const openEdit = (target: EditTarget) => setEdit((e) => ({ target, open: true, key: e.key + 1 }));
+  const closeEdit = () => setEdit((e) => ({ ...e, open: false }));
 
   const current = detail.data && code && detail.data[0].product.productCode === code ? detail.data : null;
   const lining = current ? { topHasLining: !!current[0].product.topHasLining, bottomHasLining: !!current[0].product.bottomHasLining } : NO_LINING;
@@ -68,15 +73,44 @@ export const CuttingView = () => {
         : null,
     [current],
   );
-  const bundles = useMemo(() => (current ? bundlesByItem(current[0].rawMaterials) : {}), [current]);
+  // Only the product's own components; Cutting can cut what the store has sent to it.
+  const items = useMemo(() => (current ? (productItems(current[0].product) ?? ITEMS) : ITEMS), [current]);
+  const bundles = useMemo(() => (current ? bundlesAtCutting(current[0].rawMaterials, items) : {}), [current, items]);
   const history = useMemo(
     () => (current ? current[1].filter((h: HistoryEntry) => h.stage === 'Cutting').slice(0, 20) : []),
     [current],
   );
   const activeItems = summary?.items.filter((i) => i.parts.some((p) => p.cut || p.rejected) || i.sent) ?? [];
   const readyItems = summary?.items.filter((i) => i.ready > 0) ?? [];
-  const parts = partsFor(lining);
-  const hasFabric = ITEMS.some((i) => bundles[i]);
+  const parts = partsFor(lining, undefined, items);
+  /** "Bottom with lining" when its lining is cut with it (one box, one row). */
+  const partLabel = (p: Part) => (pairedLiningOf(p, parts) ? t('{part} with lining', { part: t(p) }) : t(p));
+  const isPairedLining = (p: Part | null | undefined) => !!p && !!PAIRED_LINING[p] && parts.includes(PAIRED_LINING[p]!);
+  /** Log without the lining half of "Bottom with lining" (it always matches its Bottom). */
+  const shownHistory = history.filter((h) => !isPairedLining(h.part));
+
+  /** Correction of a cutting log entry: pieces (cut, rejected, sets sent) or fabric meters. */
+  const editFor = (h: HistoryEntry): EditTarget | null => {
+    const kind = historyCorrection(h.action, 'cutting');
+    if (!kind || !current) return null;
+    const code = current[0].product.productCode;
+    const fabricOnly = h.qty == null && h.meters != null;
+    if (h.qty == null && !fabricOnly) return null;
+    // The lining entry recorded together with this Bottom entry gets the same correction.
+    const lining = h.part ? pairedLiningOf(h.part, parts) : null;
+    const twin = lining ? history.find((x) => x.part === lining && x.action === h.action && x.at === h.at) : undefined;
+    return {
+      path: correctionPath(kind, code, h.id, 'cutting'),
+      summary: `${t(ACTION_LABEL[h.action] ?? h.action)} · ${h.part ? partLabel(h.part) : h.item ? t(h.item) : ''} · ${formatDateTime(h.at)}`,
+      label: fabricOnly ? 'Meters' : 'Pieces',
+      decimals: fabricOnly,
+      valueKey: fabricOnly ? 'meters' : 'qty',
+      current: fabricOnly ? h.meters! : h.qty!,
+      ...(h.action === 'REJECT' ? { reason: h.reason } : {}),
+      ...(twin ? { alsoPaths: [correctionPath(kind, code, twin.id, 'cutting')] } : {}),
+    };
+  };
+  const hasFabric = items.some((i) => bundles[i]);
 
   if (products.error && !products.data) {
     return (
@@ -110,7 +144,7 @@ export const CuttingView = () => {
       <div className="min-w-0">
         {!code && products.data ? (
           <Card>
-            <EmptyState icon={<PackageSearch size={20} strokeWidth={1.8} />} title={t('No products yet')} message={t('Add a product first, then receive its fabric here.')} />
+            <EmptyState icon={<PackageSearch size={20} strokeWidth={1.8} />} title={t('No products yet')} message={t('Add a product first, then receive its raw material in the Raw material department.')} />
           </Card>
         ) : !current ? (
           detail.error ? (
@@ -166,7 +200,7 @@ export const CuttingView = () => {
 
             {!hasFabric && (
               <p role="status" className="mb-4 rounded-md bg-warning-50 px-4 py-3 text-label text-ink">
-                {t('Fabric for this product has not been received yet. The account manager receives it on the Raw material page.')}
+                {t('No raw material has been sent to Cutting for this product yet. The Raw material department sends it.')}
               </p>
             )}
 
@@ -195,27 +229,24 @@ export const CuttingView = () => {
             </section>
 
             <Card className="mb-6">
-              <CardHeader title={t('Fabric for cutting')} subtitle={t('Meters left in each bundle')} />
+              <CardHeader title={t('Material with Cutting')} subtitle={t('Sent by the Raw material department, per component')} />
               <ul className="grid gap-4 px-4 pb-5 pt-3 sm:grid-cols-3 sm:px-6">
-                {ITEMS.map((item) => {
+                {items.map((item) => {
                   const b = bundles[item];
+                  const unit = b ? bundleUnit(b) : 'METERS';
                   return (
                     <li key={item}>
-                      <p className="flex items-baseline justify-between gap-2 text-label text-ink">
-                        {t(item)}
-                        <span className="tabular text-caption text-ink-muted">
-                          {b ? `${formatNumber(b.remainingMeters)} / ${formatMeters(usableMeters(b))}` : t('Not received')}
-                        </span>
+                      <p className="text-label text-ink">{t(item)}</p>
+                      <p className="tabular mt-0.5 text-body text-ink">
+                        {b ? (
+                          // An older backend reports no sends: show what was received instead.
+                          formatQuantity(b.sentToCutting === undefined ? b.receivedMeters : bundleSent(b), unit)
+                        ) : (
+                          <span className="text-caption text-ink-muted">{t('Nothing sent yet')}</span>
+                        )}
                       </p>
-                      <ProgressBar
-                        className="mt-1.5"
-                        size="sm"
-                        value={b?.remainingMeters ?? 0}
-                        max={b ? usableMeters(b) : 1}
-                        label={t('{item}: {a} of {b} meters left', { item: t(item), a: formatNumber(b?.remainingMeters ?? 0), b: formatNumber(b ? usableMeters(b) : 0) })}
-                      />
-                      {b && (
-                        <p className="mt-1 text-caption text-ink-muted">{t('{m} used', { m: formatMeters(b.usedMeters) })}</p>
+                      {b && unit === 'METERS' && b.usedMeters > 0 && (
+                        <p className="mt-0.5 text-caption text-ink-muted">{t('{m} used', { m: formatMeters(b.usedMeters) })}</p>
                       )}
                     </li>
                   );
@@ -253,10 +284,10 @@ export const CuttingView = () => {
                           </tr>
                         </THead>
                         <TBody>
-                          {i.parts.map((p) => (
+                          {i.parts.filter((p) => !isPairedLining(p.part)).map((p) => (
                             <TR key={p.part}>
                               <TD>
-                                {t(p.part)}
+                                {partLabel(p.part)}
                                 {i.short.includes(p.part) && <span className="block text-caption text-warning">{t('Fewest cut')}</span>}
                                 {!p.required && <span className="block text-caption text-ink-muted">{t('Not needed for this style')}</span>}
                               </TD>
@@ -293,14 +324,16 @@ export const CuttingView = () => {
                 <p className="px-4 pb-5 pt-2 text-body text-ink-muted sm:px-6">{t('No entries yet.')}</p>
               ) : (
                 <ul className="divide-y divide-border">
-                  {history.map((h) => (
+                  {shownHistory.map((h) => {
+                    const editTarget = canEdit ? editFor(h) : null;
+                    return (
                     <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 sm:px-6">
                       <div className="min-w-0">
                         <p className="flex flex-wrap items-center gap-2 text-label text-ink">
                           <Badge tone={ACTION_TONE[h.action as keyof typeof ACTION_TONE] ?? 'muted'}>
                             {t(ACTION_LABEL[h.action] ?? h.action)}
                           </Badge>
-                          {h.part ? t(h.part) : h.item ? t(h.item) : null}
+                          {h.part ? partLabel(h.part) : h.item ? t(h.item) : null}
                           {h.qty != null &&
                             (h.action === 'TRANSFER' ? (
                               <span className="tabular">· {tn(t, h.qty, '{n} set', '{n} sets', { n: formatNumber(h.qty) })}</span>
@@ -312,23 +345,48 @@ export const CuttingView = () => {
                           )}
                         </p>
                         {h.reason && <p className="mt-0.5 text-caption text-danger">{h.reason}</p>}
+                        {h.editedAt && (
+                          <p className="mt-0.5 text-caption text-ink-muted">
+                            {t('Edited {when} by {name}', { when: formatDateTime(h.editedAt), name: h.editedBy ?? '–' })}
+                          </p>
+                        )}
                       </div>
-                      <p className="text-caption text-ink-muted">
-                        {formatDateTime(h.at)} · {h.by}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="text-caption text-ink-muted">
+                          {formatDateTime(h.at)} · {h.by}
+                        </p>
+                        {editTarget && (
+                          <IconButton label={t('Edit this entry')} onClick={() => openEdit(editTarget)}>
+                            <Pencil size={16} strokeWidth={1.8} />
+                          </IconButton>
+                        )}
+                      </div>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
             </Card>
 
             {canEdit && (
               <>
+                <EditEntryDrawer
+                  key={`edit-${edit.key}`}
+                  open={edit.open}
+                  target={edit.target}
+                  onClose={closeEdit}
+                  onSaved={() => {
+                    closeEdit();
+                    toast(() => tNow('Entry corrected'));
+                    reloadAll();
+                  }}
+                />
                 <RecordCuttingDrawer
                   key={`cut-${drawer.key}`}
                   open={drawer.kind === 'cut'}
                   productCode={current[0].product.productCode}
                   bundles={bundles}
+                  items={items}
                   parts={parts}
                   onClose={close}
                   onSaved={({ cut, rejected }) => {

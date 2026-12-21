@@ -103,7 +103,7 @@ export const RecordWorkDrawer = ({ open, assignment, onClose, onSaved }: RecordW
               value={values.completed}
               invalid={Boolean(errors.completed)}
               aria-describedby={describedBy('work-completed', undefined, tm(t, errors.completed))}
-              className="tabular w-32 text-right"
+              className="tabular w-32"
               onChange={(e) => change({ ...values, completed: e.target.value.trim() })}
             />
             <Button size="sm" onClick={() => change({ ...values, completed: String(open_), rejected: '' })}>
@@ -120,7 +120,7 @@ export const RecordWorkDrawer = ({ open, assignment, onClose, onSaved }: RecordW
             value={values.rejected}
             invalid={Boolean(errors.rejected)}
             aria-describedby={describedBy('work-rejected', undefined, tm(t, errors.rejected))}
-            className="tabular w-32 text-right"
+            className="tabular w-32"
             onChange={(e) => change({ ...values, rejected: e.target.value.trim() })}
           />
         </Field>

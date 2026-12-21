@@ -143,7 +143,7 @@ export const RejectPiecesDrawer = ({ open, config, productCode, lines: limits, o
                       value={l.qty}
                       invalid={Boolean(e.qty)}
                       aria-describedby={describedBy(id('qty'), undefined, tm(t, e.qty))}
-                      className="tabular text-right"
+                      className="tabular"
                       onChange={(ev) => set(l.id, { qty: ev.target.value.trim() })}
                     />
                   </Field>

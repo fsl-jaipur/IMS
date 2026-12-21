@@ -6,11 +6,12 @@ import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, Select, describedBy } from '@/components/ui/field';
 import { api, errorMessage } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import type { LineKey } from '@/lib/cutting';
 import { validateAssign, validateWorker, type AssignErrors, type AssignValues, type DeptConfig, type DeptLine } from '@/lib/departments';
 import { formatNumber } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import type { Employee, Size } from '@/lib/types';
+import type { Employee, Size, WorkType } from '@/lib/types';
 import type { Msg } from '@/lib/cutting';
 import { newRequestKey, tm } from './msg';
 
@@ -41,6 +42,12 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
   const L = LABELS[config.code];
   const pickSize = !!config.sizeOnAssign;
   const [values, setValues] = useState<AssignValues>({ line: lines.length === 1 ? lines[0].key : '', size: '', employeeId: '', qty: '' });
+  // Job Work: done in the factory (In-House) or sent to an outside company (Outsource).
+  const canOutsource = config.code === 'JOB_WORK';
+  const [workType, setWorkType] = useState<WorkType>('IN_HOUSE');
+  const outsource = canOutsource && workType === 'OUTSOURCE';
+  const [company, setCompany] = useState('');
+  const [companyError, setCompanyError] = useState<Msg | undefined>();
   const [errors, setErrors] = useState<AssignErrors>({});
   const [formError, setFormError] = useState<unknown>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -64,7 +71,15 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
   }, [open, workers, config.workerType]);
 
   const chosen = lines.find((l) => l.key === values.line);
-  const check = (v: AssignValues) => validateAssign(v, lines, !!config.workerRequired, pickSize, sizes);
+  // Outsource has no worker: only the item and size, company name and pieces.
+  const check = (v: AssignValues) =>
+    validateAssign(outsource ? { ...v, employeeId: '' } : v, lines, !outsource && !!config.workerRequired, pickSize, sizes);
+  const checkCompany = (name: string): Msg | undefined =>
+    name.trim().length < 2
+      ? { key: 'Enter the company name' }
+      : name.trim().length > 150
+        ? { key: 'Keep the company name under 150 characters' }
+        : undefined;
 
   const change = (next: AssignValues) => {
     setValues(next);
@@ -105,18 +120,29 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
     if (saving) return;
     setSubmitted(true);
     const result = check(values);
-    if (result.errors) {
-      setErrors(result.errors);
-      const first = (['line', 'size', 'employeeId', 'qty'] as const).find((k) => result.errors[k]);
-      document.getElementById({ line: 'assign-line', size: 'assign-size', employeeId: 'assign-worker', qty: 'assign-qty' }[first!])?.focus();
+    const companyProblem = outsource ? checkCompany(company) : undefined;
+    setCompanyError(companyProblem);
+    if (result.errors || companyProblem) {
+      setErrors(result.errors ?? {});
+      const first = (['line', 'size', 'employeeId', 'qty'] as const).find((k) => result.errors?.[k]);
+      const id = first
+        ? { line: 'assign-line', size: 'assign-size', employeeId: 'assign-worker', qty: 'assign-qty' }[first]
+        : 'assign-company';
+      document.getElementById(companyProblem && (!first || first === 'qty') ? 'assign-company' : id)?.focus();
       return;
     }
     setErrors({});
     setSaving(true);
     try {
-      await api.assignPieces(productCode, config.path, result.body, requestKey.current);
-      const name = workers?.find((w) => w.employeeId === result.body.employeeId)?.employeeName ?? null;
-      onSaved(result.body.qty, name);
+      if (outsource) {
+        const { item, size, qty } = result.body!;
+        await api.outsourcePieces(productCode, { item, size, companyName: company.trim(), qty }, requestKey.current);
+        onSaved(qty, company.trim());
+        return;
+      }
+      await api.assignPieces(productCode, config.path, result.body!, requestKey.current);
+      const name = workers?.find((w) => w.employeeId === result.body!.employeeId)?.employeeName ?? null;
+      onSaved(result.body!.qty, name);
     } catch (e) {
       setFormError(e);
       setSaving(false);
@@ -131,7 +157,9 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
       description={
         pickSize
           ? t('Choose the item and the size the tailor will stitch. From here on these pieces are counted in that size.')
-          : t('Give pieces of one item and size to a worker. You record their finished pieces later.')
+          : outsource
+            ? t('Send pieces of one item and size to an outside company. The date and time are recorded for you. When they come back, use Record work.')
+            : t('Give pieces of one item and size to a worker. You record their finished pieces later.')
       }
       footer={
         <>
@@ -139,12 +167,43 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
             {t('Cancel')}
           </Button>
           <Button variant="primary" type="submit" form="assign-form" disabled={saving || adding}>
-            {saving ? t('Saving…') : t('Assign pieces')}
+            {saving ? t('Saving…') : outsource ? t('Send to company') : t('Assign pieces')}
           </Button>
         </>
       }
     >
       <form id="assign-form" noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {canOutsource && (
+          <fieldset>
+            <legend className="mb-1.5 text-label text-ink">{t('Where is the work done?')}</legend>
+            <div className="inline-flex rounded-md border border-border-strong p-0.5">
+              {(['IN_HOUSE', 'OUTSOURCE'] as const).map((w) => (
+                <label
+                  key={w}
+                  className={cn(
+                    'inline-flex h-8 cursor-pointer items-center rounded-sm px-3 text-label',
+                    workType === w ? 'bg-brand text-white' : 'text-ink hover:bg-surface-100',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="assign-work-type"
+                    className="sr-only"
+                    checked={workType === w}
+                    onChange={() => {
+                      setWorkType(w);
+                      setCompanyError(undefined);
+                      setFormError(null);
+                      requestKey.current = newRequestKey();
+                    }}
+                  />
+                  {w === 'IN_HOUSE' ? t('In-House') : t('Outsource')}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        )}
+
         <Field id="assign-line" label={pickSize ? t('Item') : t('Item and size')} required error={tm(t, errors.line)}>
           <Select
             id="assign-line"
@@ -185,6 +244,26 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
           </Field>
         )}
 
+        {outsource ? (
+          <Field id="assign-company" label={t('Company name')} required error={tm(t, companyError)}>
+            <Input
+              id="assign-company"
+              autoComplete="off"
+              maxLength={150}
+              placeholder={t('e.g. Shree Works')}
+              value={company}
+              invalid={Boolean(companyError)}
+              aria-required="true"
+              aria-describedby={describedBy('assign-company', undefined, tm(t, companyError))}
+              onChange={(e) => {
+                setCompany(e.target.value);
+                setFormError(null);
+                requestKey.current = newRequestKey();
+                if (submitted) setCompanyError(checkCompany(e.target.value));
+              }}
+            />
+          </Field>
+        ) : (
         <div>
           <Field
             id="assign-worker"
@@ -263,10 +342,11 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
             </div>
           )}
         </div>
+        )}
 
         <Field
           id="assign-qty"
-          label={t('Pieces to give')}
+          label={outsource ? t('Pieces') : t('Pieces to give')}
           required
           help={chosen ? t('{n} waiting to be assigned', { n: formatNumber(chosen.notAssigned) }) : undefined}
           error={tm(t, errors.qty)}
@@ -281,7 +361,7 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
               invalid={Boolean(errors.qty)}
               aria-required="true"
               aria-describedby={describedBy('assign-qty', !!chosen, tm(t, errors.qty))}
-              className="tabular w-32 text-right"
+              className="tabular w-32"
               onChange={(e) => change({ ...values, qty: e.target.value.trim() })}
             />
             {chosen && (
