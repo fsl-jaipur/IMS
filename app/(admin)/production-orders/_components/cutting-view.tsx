@@ -1,7 +1,7 @@
 'use client';
 
-import { CloudOff, PackageSearch, Pencil, RefreshCw, Scissors, Send } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { CloudOff, PackageCheck, PackageSearch, Pencil, RefreshCw, Scissors, Send } from 'lucide-react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -18,21 +18,23 @@ import { cn } from '@/lib/cn';
 import { DASHBOARD_ROLES, ITEMS } from '@/lib/constants';
 import { correctionPath, historyCorrection } from '@/lib/corrections';
 import { bundlesAtCutting, cuttingSummary, partsFor } from '@/lib/cutting';
-import { bundleSent, bundleUnit } from '@/lib/fabric';
-import { formatDateTime, formatMeters, formatNumber, formatQuantity, formatShortDate } from '@/lib/format';
+import { formatDateTime, formatMeters, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import { canSeeHistory } from '@/lib/logic';
-import { productItems } from '@/lib/products';
-import type { HistoryEntry, Part } from '@/lib/types';
+import { productFabrics, productItems } from '@/lib/products';
+import type { Bundle, Fabric, HistoryEntry, Part } from '@/lib/types';
 import { ProductList, useSelectedProduct } from './product-list';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
+import { balancesByFabric, CuttingMaterialCard, ReceiveAtCuttingDrawer } from './cutting-material';
 import { RecordCuttingDrawer } from './record-cutting-drawer';
 import { SendPiecesDrawer } from './send-pieces-drawer';
 import { Loader } from '@/components/ui/loader';
 
 const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', SEND_TO_CUTTING: 'Material from store' };
 const NO_LINING = { topHasLining: false, bottomHasLining: false };
+/** Entries visible in the log before it scrolls. */
+const LOG_VISIBLE_ROWS = 5;
 const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok', SEND_TO_CUTTING: 'fabric' } as const;
 
 export const CuttingView = () => {
@@ -48,16 +50,19 @@ export const CuttingView = () => {
     async () => (code ? Promise.all([api.getProduct(code), showLog ? api.history(code, 100) : Promise.resolve([] as HistoryEntry[])]) : null),
     [code, showLog],
   );
+  // Fabric Cutting has accepted. Kept apart: an older backend without the receive step still shows the page.
+  const receipts = useApiData(async () => (code ? api.cuttingReceipts(code) : null), [code]);
   const reloadAll = useCallback(() => {
     void detail.reload();
     void products.reload();
-  }, [detail, products]);
+    void receipts.reload();
+  }, [detail, products, receipts]);
 
   // Only Admin and Account manager may open the live stream (backend rule); others refresh by hand.
   const live = useLiveUpdates(reloadAll, !!role && DASHBOARD_ROLES.includes(role));
 
-  const [drawer, setDrawer] = useState<{ kind: 'cut' | 'send' | null; key: number }>({ kind: null, key: 0 });
-  const open = (kind: 'cut' | 'send') => setDrawer((d) => ({ kind, key: d.key + 1 }));
+  const [drawer, setDrawer] = useState<{ kind: 'cut' | 'send' | 'receive' | null; key: number }>({ kind: null, key: 0 });
+  const open = (kind: 'cut' | 'send' | 'receive') => setDrawer((d) => ({ kind, key: d.key + 1 }));
   const close = () => setDrawer((d) => ({ ...d, kind: null }));
   const [edit, setEdit] = useState<{ target: EditTarget | null; open: boolean; key: number }>({ target: null, open: false, key: 0 });
   const openEdit = (target: EditTarget) => setEdit((e) => ({ target, open: true, key: e.key + 1 }));
@@ -77,9 +82,15 @@ export const CuttingView = () => {
   );
   // Only the product's own components; Cutting can cut what the store has sent to it.
   const items = useMemo(() => (current ? (productItems(current[0].product) ?? ITEMS) : ITEMS), [current]);
-  const bundles = useMemo(() => (current ? bundlesAtCutting(current[0].rawMaterials, items) : {}), [current, items]);
+  // Fabric bundles it takes: its components plus Top Lining / Bottom Lining when that component has lining.
+  const fabrics = useMemo(() => (current ? productFabrics(current[0].product) : ITEMS), [current]);
+  const bundles = useMemo(() => (current ? bundlesAtCutting(current[0].rawMaterials, fabrics) : {}), [current, fabrics]);
+  const balances = useMemo(
+    () => (receipts.data && !receipts.error && code ? balancesByFabric(receipts.data.fabric) : null),
+    [receipts.data, receipts.error, code],
+  );
   const history = useMemo(
-    () => (current ? current[1].filter((h: HistoryEntry) => h.stage === 'Cutting').slice(0, 20) : []),
+    () => (current ? current[1].filter((h: HistoryEntry) => h.stage === 'Cutting').slice(0, 50) : []),
     [current],
   );
   const activeItems = summary?.items.filter((i) => i.parts.some((p) => p.cut || p.rejected) || i.sent) ?? [];
@@ -87,6 +98,22 @@ export const CuttingView = () => {
   const parts = partsFor(lining, undefined, items);
   const partLabel = (p: Part) => t(p);
   const shownHistory = history;
+  // The log shows 5 entries at a time and scrolls for the rest (rows differ in height, so measure them).
+  const logRef = useRef<HTMLUListElement>(null);
+  const [logHeight, setLogHeight] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const list = logRef.current;
+    if (!list) return;
+    const measure = () => {
+      const rows = Array.from(list.children) as HTMLElement[];
+      const fifth = rows[LOG_VISIBLE_ROWS - 1];
+      setLogHeight(fifth ? fifth.offsetTop - rows[0].offsetTop + fifth.offsetHeight : null);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [shownHistory, showLog]);
 
   /** Correction of a cutting log entry: pieces (cut, rejected, sets sent) or fabric meters. */
   const editFor = (h: HistoryEntry): EditTarget | null => {
@@ -105,7 +132,21 @@ export const CuttingView = () => {
       ...(h.action === 'REJECT' ? { reason: h.reason } : {}),
     };
   };
-  const hasFabric = items.some((i) => bundles[i]);
+  // Cutting cuts only fabric it has received. Without the receive step (older backend), sent is enough.
+  const receivedBundles = useMemo(
+    () =>
+      balances
+        ? (Object.fromEntries(
+            Object.entries(bundles).filter(([f]) => (balances[f as Fabric]?.received ?? 0) > 0),
+          ) as Partial<Record<Fabric, Bundle>>)
+        : bundles,
+    [bundles, balances],
+  );
+  const notReceived = useMemo(() => fabrics.filter((f) => bundles[f] && !receivedBundles[f]), [fabrics, bundles, receivedBundles]);
+  const hasFabric = items.some((i) => receivedBundles[i]);
+  const sentButNotReceived = !hasFabric && items.some((i) => bundles[i]);
+  /** Some fabric was sent to Cutting and is not received yet. */
+  const waitingFabric = !!balances && fabrics.some((f) => (balances[f]?.notYetReceived ?? 0) > 0);
 
   if (products.error && !products.data) {
     return (
@@ -180,11 +221,23 @@ export const CuttingView = () => {
                 </IconButton>
                 {canEdit && (
                   <>
+                    {/* First step in Cutting: accept what the store sent. Highlighted while something is waiting. */}
+                    {balances && (
+                      <Button
+                        variant={waitingFabric ? 'primary' : 'secondary'}
+                        onClick={() => open('receive')}
+                        disabled={!waitingFabric}
+                        title={waitingFabric ? undefined : t('Everything sent to Cutting has been received.')}
+                      >
+                        <PackageCheck aria-hidden size={16} strokeWidth={1.8} />
+                        {t('Receive material')}
+                      </Button>
+                    )}
                     <Button onClick={() => open('send')} disabled={readyItems.length === 0}>
                       <Send aria-hidden size={16} strokeWidth={1.8} />
                       {t('Send to Stitching')}
                     </Button>
-                    <Button variant="primary" onClick={() => open('cut')} disabled={!hasFabric}>
+                    <Button variant={waitingFabric ? 'secondary' : 'primary'} onClick={() => open('cut')} disabled={!hasFabric}>
                       <Scissors aria-hidden size={16} strokeWidth={1.8} />
                       {t('Record cutting')}
                     </Button>
@@ -195,7 +248,9 @@ export const CuttingView = () => {
 
             {!hasFabric && (
               <p role="status" className="mb-4 rounded-md bg-warning-50 px-4 py-3 text-label text-ink">
-                {t('No raw material has been sent to Cutting for this product yet. The Raw material department sends it.')}
+                {sentButNotReceived
+                  ? t('Raw material has been sent to Cutting but not received yet. Use Receive material before cutting.')
+                  : t('No raw material has been sent to Cutting for this product yet. The Raw material department sends it.')}
               </p>
             )}
 
@@ -223,31 +278,7 @@ export const CuttingView = () => {
               <StatCard tone="bad" label={t('Rejected')} value={formatNumber(summary!.totals.rejected)} unit={t('pcs')} note={t('Every rejection has a reason')} />
             </section>
 
-            <Card className="mb-6">
-              <CardHeader title={t('Material with Cutting')} subtitle={t('Sent by the Raw material department, per component')} />
-              <ul className="grid gap-4 px-4 pb-5 pt-3 sm:grid-cols-3 sm:px-6">
-                {items.map((item) => {
-                  const b = bundles[item];
-                  const unit = b ? bundleUnit(b) : 'METERS';
-                  return (
-                    <li key={item}>
-                      <p className="text-label text-ink">{t(item)}</p>
-                      <p className="tabular mt-0.5 text-body text-ink">
-                        {b ? (
-                          // An older backend reports no sends: show what was received instead.
-                          formatQuantity(b.sentToCutting === undefined ? b.receivedMeters : bundleSent(b), unit)
-                        ) : (
-                          <span className="text-caption text-ink-muted">{t('Nothing sent yet')}</span>
-                        )}
-                      </p>
-                      {b && unit === 'METERS' && b.usedMeters > 0 && (
-                        <p className="mt-0.5 text-caption text-ink-muted">{t('{m} used', { m: formatMeters(b.usedMeters) })}</p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </Card>
+            <CuttingMaterialCard fabrics={fabrics} bundles={bundles} balances={balances} />
 
             <Card className="mb-6">
               <CardHeader
@@ -319,7 +350,7 @@ export const CuttingView = () => {
               {history.length === 0 ? (
                 <p className="px-4 pb-5 pt-2 text-body text-ink-muted sm:px-6">{t('No entries yet.')}</p>
               ) : (
-                <ul className="divide-y divide-border">
+                <ul ref={logRef} className="divide-y divide-border overflow-y-auto" style={logHeight ? { maxHeight: logHeight } : undefined}>
                   {shownHistory.map((h) => {
                     const editTarget = canEdit ? editFor(h) : null;
                     return (
@@ -382,7 +413,8 @@ export const CuttingView = () => {
                   key={`cut-${drawer.key}`}
                   open={drawer.kind === 'cut'}
                   productCode={current[0].product.productCode}
-                  bundles={bundles}
+                  bundles={receivedBundles}
+                  notReceived={notReceived}
                   items={items}
                   parts={parts}
                   onClose={close}
@@ -397,6 +429,25 @@ export const CuttingView = () => {
                     reloadAll();
                   }}
                 />
+                {balances && (
+                  <ReceiveAtCuttingDrawer
+                    key={`receive-${drawer.key}`}
+                    open={drawer.kind === 'receive'}
+                    productCode={current[0].product.productCode}
+                    fabrics={fabrics}
+                    balances={balances}
+                    receipts={receipts.data?.receipts ?? []}
+                    onClose={close}
+                    onSaved={(lines) => {
+                      close();
+                      const vars = { code: current[0].product.productCode, n: lines };
+                      toast(() =>
+                        lines === 1 ? tNow('{code}: {n} fabric received in Cutting', vars) : tNow('{code}: {n} fabrics received in Cutting', vars),
+                      );
+                      reloadAll();
+                    }}
+                  />
+                )}
                 <SendPiecesDrawer
                   key={`send-${drawer.key}`}
                   open={drawer.kind === 'send'}

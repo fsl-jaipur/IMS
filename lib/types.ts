@@ -1,6 +1,12 @@
 /* Shapes returned by the EMS backend (see /docs on the backend). */
 
 export type Item = 'Top' | 'Bottom' | 'Dupatta';
+/**
+ * A raw material (fabric) bundle: the three components plus the lining fabrics.
+ * Lining fabric is only taken when the product's Top / Bottom has lining, and is cut as part of that set:
+ * it never becomes pieces of its own after Cutting.
+ */
+export type Fabric = Item | 'Top Lining' | 'Bottom Lining';
 /** A size from the Sizes list (M, L, XL, XXL and any the Admin adds). Pieces have no size until Stitching gives them to a tailor. */
 export type Size = string;
 /** Parts recorded in Cutting (no size). Lining parts count only when the style has lining. */
@@ -44,6 +50,8 @@ export interface ProductSummary {
   items?: Item[];
   /** Sizes the product comes in, e.g. ['M', 'L', 'XL']. */
   sizes?: Size[];
+  /** Fabric bundles this product takes (components + lining fabrics). Missing from an older backend. */
+  fabrics?: Fabric[];
   hasTop?: boolean;
   hasBottom?: boolean;
   hasDupatta?: boolean;
@@ -58,7 +66,7 @@ export interface ProductSummary {
 export type Unit = 'PIECES' | 'METERS';
 
 export interface Bundle {
-  item: Item;
+  item: Fabric;
   /** Missing from an older backend, which only knew meters. */
   unit?: Unit;
   /** In the bundle's unit. */
@@ -81,7 +89,7 @@ export interface Bundle {
 
 /** One bundle in POST /products/:productCode/raw-materials */
 export interface ReceiveBundle {
-  item: Item;
+  item: Fabric;
   unit: Unit;
   quantity: number;
   rejectedQuantity?: number;
@@ -91,7 +99,7 @@ export interface ReceiveBundle {
 
 /** One line of POST /products/:productCode/send-to-cutting, in the bundle's unit. */
 export interface CuttingTransferEntry {
-  item: Item;
+  item: Fabric;
   quantity: number;
 }
 
@@ -99,7 +107,7 @@ export interface CuttingTransferEntry {
 export interface CuttingTransfer {
   id: number;
   productCode: string;
-  item: Item;
+  item: Fabric;
   quantity: number;
   unit: Unit;
   sentAt: string;
@@ -140,7 +148,7 @@ export interface CuttingPartEntry {
 /** Body of POST /production/:productCode/cutting */
 export interface CuttingRequest {
   parts: CuttingPartEntry[];
-  fabric: { item: Item; meters: number }[];
+  fabric: { item: Fabric; meters: number }[];
 }
 
 /** Parts cut for one product (GET /products/:productCode → cuttingParts) */
@@ -209,7 +217,8 @@ export interface HistoryEntry {
   id: number;
   action: string;
   stage: string;
-  item: Item | null;
+  /** A fabric (lining included) on raw material entries, else a component. */
+  item: Fabric | null;
   size: Size | null;
   /** Cutting only. */
   part?: Part | null;
@@ -235,6 +244,8 @@ export interface ProductInfo {
   bottomHasLining: boolean;
   items?: Item[];
   sizes?: Size[];
+  /** Fabric bundles this product takes (components + lining fabrics). Missing from an older backend. */
+  fabrics?: Fabric[];
   hasTop?: boolean;
   hasBottom?: boolean;
   hasDupatta?: boolean;
@@ -366,4 +377,56 @@ export interface Alert {
   title: string;
   detail: string;
   productCode?: string;
+}
+
+/* ---------------- Cutting receives raw material ---------------- */
+
+/** One line of POST /products/:productCode/cutting/receive, in the bundle's unit (unit optional). */
+export interface CuttingReceiveEntry {
+  item: Fabric;
+  quantity: number;
+  unit?: Unit;
+}
+
+/** Per fabric in GET /products/:productCode/cutting/receive */
+export interface CuttingFabricBalance {
+  item: Fabric;
+  unit: Unit;
+  /** Sent by the Raw material department. */
+  sent: number;
+  /** Accepted by Cutting. */
+  received: number;
+  notYetReceived: number;
+}
+
+/** One receipt in GET /products/:productCode/cutting/receive */
+export interface CuttingReceipt {
+  id: number;
+  item: Fabric;
+  quantity: number;
+  unit: Unit;
+  receivedAt: string;
+  receivedBy: string | null;
+}
+
+/* ---------------- Raw material overview ---------------- */
+
+export type RawMaterialState = 'RECEIVED' | 'NOT_RECEIVED' | 'NOT_IN_PRODUCT';
+export type RawMaterialStatus = 'FULLY_RECEIVED' | 'PARTLY_RECEIVED' | 'PENDING';
+
+export interface RawMaterialFabric {
+  state: RawMaterialState;
+  quantity: number;
+  unit: Unit;
+}
+
+/** A row of GET /products/raw-materials */
+export interface RawMaterialRow {
+  productCode: string;
+  imageUrl: string | null;
+  top: RawMaterialFabric;
+  bottom: RawMaterialFabric;
+  dupatta: RawMaterialFabric;
+  /** Based on the product's own Top, Bottom and Dupatta. */
+  status: RawMaterialStatus;
 }

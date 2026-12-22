@@ -3,7 +3,7 @@
 import { Layers } from 'lucide-react';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ProgressBar } from '@/components/ui/progress-bar';
-import { ITEMS } from '@/lib/constants';
+import { ITEMS, LINING_OF } from '@/lib/constants';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
 import { formatNumber } from '@/lib/format';
@@ -33,8 +33,13 @@ export const FabricLeft = ({ fabric, bundles, products }: Pick<Overview, 'fabric
   const used = new Map<string, { m: number; meters: boolean }>();
   for (const b of bundles) {
     const meters = (b.unit ?? 'METERS') === 'METERS';
+    const u = used.get(b.productCode) ?? { m: 0, meters: false };
+    used.set(b.productCode, { m: u.m + (meters ? b.usedMeters : 0), meters: u.meters || meters });
+    // Lining fabric counts towards fabric used, but has no column of its own here (Top / Bottom / Dupatta).
+    if (LINING_OF[b.item]) continue;
+    const item = b.item as Item;
     const row = grid.get(b.productCode) ?? new Map<Item, Cellv>();
-    const c = row.get(b.item) ?? { left: 0, usable: 0, pieces: 0, meters: false };
+    const c = row.get(item) ?? { left: 0, usable: 0, pieces: 0, meters: false };
     if (meters) {
       c.left += b.remainingMeters;
       c.usable += Math.max(0, b.receivedMeters - b.rejectedMeters);
@@ -42,10 +47,8 @@ export const FabricLeft = ({ fabric, bundles, products }: Pick<Overview, 'fabric
     } else {
       c.pieces += (b.receivedPieces ?? b.receivedQuantity ?? 0) - (b.rejectedPieces ?? b.rejectedQuantity ?? 0);
     }
-    row.set(b.item, c);
+    row.set(item, c);
     grid.set(b.productCode, row);
-    const u = used.get(b.productCode) ?? { m: 0, meters: false };
-    used.set(b.productCode, { m: u.m + (meters ? b.usedMeters : 0), meters: u.meters || meters });
   }
 
   const totals = ITEMS.map((item) => {

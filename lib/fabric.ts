@@ -1,64 +1,43 @@
-import { ITEMS, LOW_FABRIC_METERS } from './constants';
-import type { Bundle, Item, OverviewBundle, ProductProgress, ReceiveBundle, Unit } from './types';
+import { FABRICS, ITEMS } from './constants';
+import type { Bundle, CuttingFabricBalance, Fabric, Item, RawMaterialFabric, RawMaterialRow, RawMaterialStatus, ReceiveBundle, Unit } from './types';
 
-/* ---------------- fabric per product ---------------- */
+/* ---------------- fabric per product (GET /products/raw-materials) ---------------- */
 
 export type FabricStatus = 'Not received' | 'Partly received' | 'Fully received';
 export const FABRIC_STATUSES: FabricStatus[] = ['Not received', 'Partly received', 'Fully received'];
 
+/** The backend's status, as the screen names it (based on the product's own Top, Bottom and Dupatta). */
+export const RAW_STATUS_LABEL: Record<RawMaterialStatus, FabricStatus> = {
+  PENDING: 'Not received',
+  PARTLY_RECEIVED: 'Partly received',
+  FULLY_RECEIVED: 'Fully received',
+};
+
 export interface FabricRow {
   productCode: string;
   imageUrl: string | null;
-  receivedAt: string;
-  bundles: Partial<Record<Item, OverviewBundle>>;
-  /** The product's components; a bundle is only expected for these. */
+  /** What was received of each component, in the bundle's unit (or not received / not in the product). */
+  cells: Record<Item, RawMaterialFabric>;
+  /** The product's own components. */
   items: Item[];
   status: FabricStatus;
-  /** At least one bundle in use is under LOW_FABRIC_METERS. */
-  low: boolean;
-  receivedMeters: number;
-  rejectedMeters: number;
-  usedMeters: number;
-  remainingMeters: number;
-  /** Latest delivery, for sorting. */
-  lastDelivery: string | null;
 }
 
-/** Meters that can be cut: received minus rejected. */
-export const usableMeters = (b: Pick<OverviewBundle, 'receivedMeters' | 'rejectedMeters'>): number =>
-  Math.max(0, b.receivedMeters - b.rejectedMeters);
-
-export const isLow = (b: OverviewBundle): boolean =>
-  usableMeters(b) > 0 && b.usedMeters > 0 && b.remainingMeters < LOW_FABRIC_METERS;
-
-const sum = (bundles: OverviewBundle[], key: 'receivedMeters' | 'rejectedMeters' | 'usedMeters' | 'remainingMeters') =>
-  Math.round(bundles.reduce((total, b) => total + Number(b[key] || 0), 0) * 100) / 100;
-
-/** One row per product with its Top, Bottom and Dupatta bundles (if received). */
-export const fabricRows = (products: ProductProgress[], bundles: OverviewBundle[]): FabricRow[] =>
-  products.map((p) => {
-    const mine = bundles.filter((b) => b.productCode === p.productCode);
-    const byItem: Partial<Record<Item, OverviewBundle>> = {};
-    for (const b of mine) byItem[b.item] = b;
-    // An older backend sends no components: expect all three.
-    const items = p.items && p.items.length > 0 ? ITEMS.filter((i) => p.items!.includes(i)) : ITEMS;
-    const count = items.filter((i) => byItem[i]).length;
-    const dates = mine.map((b) => b.receivedAt).filter(Boolean).sort();
+/** One row per product from the raw material overview. */
+export const rawMaterialRows = (rows: RawMaterialRow[]): FabricRow[] =>
+  rows.map((r) => {
+    const cells: Record<Item, RawMaterialFabric> = { Top: r.top, Bottom: r.bottom, Dupatta: r.dupatta };
     return {
-      productCode: p.productCode,
-      imageUrl: p.imageUrl,
-      receivedAt: p.receivedAt,
-      bundles: byItem,
-      items,
-      status: count === 0 ? 'Not received' : count < items.length ? 'Partly received' : 'Fully received',
-      low: mine.some(isLow),
-      receivedMeters: sum(mine, 'receivedMeters'),
-      rejectedMeters: sum(mine, 'rejectedMeters'),
-      usedMeters: sum(mine, 'usedMeters'),
-      remainingMeters: sum(mine, 'remainingMeters'),
-      lastDelivery: dates.at(-1) ?? null,
+      productCode: r.productCode,
+      imageUrl: r.imageUrl,
+      cells,
+      items: ITEMS.filter((i) => cells[i].state !== 'NOT_IN_PRODUCT'),
+      status: RAW_STATUS_LABEL[r.status] ?? 'Not received',
     };
   });
+
+/** Field id part for a fabric ("Top Lining" → Top-Lining). */
+export const fabricKey = (f: Fabric): string => f.replace(/\s+/g, '-');
 
 /* ---------------- one bundle, in its unit ---------------- */
 
@@ -98,7 +77,7 @@ export interface BundleInput {
 
 export interface ReceiveFormValues {
   productCode: string;
-  bundles: Record<Item, BundleInput>;
+  bundles: Record<Fabric, BundleInput>;
 }
 
 export type BundleErrors = Partial<Record<'quantity' | 'bundleNumber', string>>;
@@ -107,14 +86,14 @@ export interface ReceiveFormErrors {
   productCode?: string;
   /** Shown above the bundles when nothing was entered. */
   form?: string;
-  bundles?: Partial<Record<Item, BundleErrors>>;
+  bundles?: Partial<Record<Fabric, BundleErrors>>;
 }
 
 const emptyBundle = (): BundleInput => ({ unit: DEFAULT_UNIT, quantity: '', bundleNumber: '' });
 
 export const emptyReceiveForm = (productCode = ''): ReceiveFormValues => ({
   productCode,
-  bundles: { Top: emptyBundle(), Bottom: emptyBundle(), Dupatta: emptyBundle() },
+  bundles: Object.fromEntries(FABRICS.map((f) => [f, emptyBundle()])) as Record<Fabric, BundleInput>,
 });
 
 export const MAX_QUANTITY = 1_000_000;
@@ -127,19 +106,19 @@ const isBlank = (b: BundleInput) => !b.quantity.trim() && !b.bundleNumber.trim()
 
 /**
  * Checks the form the same way the backend does, so mistakes show next to the field.
- * Only `items` (the product's own components) are read. Messages are English keys; the screen translates them.
+ * Only `items` (the fabrics this product takes, lining included) are read. Messages are English keys; the screen translates them.
  */
 export const validateReceive = (
   v: ReceiveFormValues,
-  items: Item[] = ITEMS,
+  items: Fabric[] = ITEMS,
 ): { errors: ReceiveFormErrors; data?: undefined } | { errors?: undefined; data: { productCode: string; bundles: ReceiveBundle[] } } => {
   const errors: ReceiveFormErrors = {};
-  const bundleErrors: Partial<Record<Item, BundleErrors>> = {};
+  const bundleErrors: Partial<Record<Fabric, BundleErrors>> = {};
   const out: ReceiveBundle[] = [];
 
   if (!v.productCode) errors.productCode = 'Choose a product';
 
-  for (const item of ITEMS.filter((i) => items.includes(i))) {
+  for (const item of FABRICS.filter((i) => items.includes(i))) {
     const b = v.bundles[item];
     if (isBlank(b)) continue;
     const e: BundleErrors = {};
@@ -166,15 +145,15 @@ export const validateReceive = (
 };
 
 /** Field ids in the receive drawer, in screen order, for focusing the first mistake. */
-export const receiveFieldOrder = (errors: ReceiveFormErrors, items: Item[] = ITEMS): string | null => {
+export const receiveFieldOrder = (errors: ReceiveFormErrors, items: Fabric[] = ITEMS): string | null => {
   if (errors.productCode) return 'receive-product';
-  for (const item of ITEMS) {
+  for (const item of FABRICS) {
     const e = errors.bundles?.[item];
     if (!e) continue;
-    for (const key of ['quantity', 'bundleNumber'] as const) if (e[key]) return `receive-${item}-${key}`;
+    for (const key of ['quantity', 'bundleNumber'] as const) if (e[key]) return `receive-${fabricKey(item)}-${key}`;
   }
-  const first = ITEMS.find((i) => items.includes(i));
-  return errors.form && first ? `receive-${first}-quantity` : null;
+  const first = FABRICS.find((i) => items.includes(i));
+  return errors.form && first ? `receive-${fabricKey(first)}-quantity` : null;
 };
 
 /* ---------------- send to Cutting ---------------- */
@@ -187,7 +166,7 @@ export interface Msg {
 
 export interface SendErrors {
   form?: Msg;
-  items?: Partial<Record<Item, Msg>>;
+  items?: Partial<Record<Fabric, Msg>>;
 }
 
 /**
@@ -195,12 +174,12 @@ export interface SendErrors {
  * not more than is available. Empty lines are skipped; at least one is needed.
  */
 export const validateSendToCutting = (
-  values: Partial<Record<Item, string>>,
-  bundles: Partial<Record<Item, { unit: Unit; available: number }>>,
-): { errors: SendErrors; data?: undefined } | { errors?: undefined; data: { item: Item; quantity: number }[] } => {
-  const items: Partial<Record<Item, Msg>> = {};
-  const out: { item: Item; quantity: number }[] = [];
-  for (const item of ITEMS) {
+  values: Partial<Record<Fabric, string>>,
+  bundles: Partial<Record<Fabric, { unit: Unit; available: number }>>,
+): { errors: SendErrors; data?: undefined } | { errors?: undefined; data: { item: Fabric; quantity: number }[] } => {
+  const items: Partial<Record<Fabric, Msg>> = {};
+  const out: { item: Fabric; quantity: number }[] = [];
+  for (const item of FABRICS) {
     const raw = (values[item] ?? '').trim();
     const b = bundles[item];
     if (!raw || !b) continue;
@@ -213,5 +192,33 @@ export const validateSendToCutting = (
   }
   if (Object.keys(items).length) return { errors: { items } };
   if (out.length === 0) return { errors: { form: { key: 'Enter how much to send for at least one component' } } };
+  return { data: out };
+};
+
+/* ---------------- Cutting receives raw material ---------------- */
+
+/**
+ * Checks "Receive material" in Cutting: a number in the bundle's unit, not more than was sent and not received yet.
+ * Empty lines are skipped; at least one is needed.
+ */
+export const validateCuttingReceive = (
+  values: Partial<Record<Fabric, string>>,
+  balances: Partial<Record<Fabric, Pick<CuttingFabricBalance, 'unit' | 'notYetReceived'>>>,
+): { errors: SendErrors; data?: undefined } | { errors?: undefined; data: { item: Fabric; quantity: number; unit: Unit }[] } => {
+  const items: Partial<Record<Fabric, Msg>> = {};
+  const out: { item: Fabric; quantity: number; unit: Unit }[] = [];
+  for (const item of FABRICS) {
+    const raw = (values[item] ?? '').trim();
+    const b = balances[item];
+    if (!raw || !b) continue;
+    const ok = inPieces(b.unit) ? PIECES.test(raw) : METERS.test(raw);
+    const n = Number(raw);
+    if (!ok || n <= 0)
+      items[item] = { key: inPieces(b.unit) ? 'Enter whole pieces, more than 0' : 'Enter meters as a number more than 0 (up to 2 decimals)' };
+    else if (n > b.notYetReceived + 1e-9) items[item] = { key: 'Only {n} not received yet', vars: { n: b.notYetReceived } };
+    else out.push({ item, quantity: n, unit: b.unit });
+  }
+  if (Object.keys(items).length) return { errors: { items } };
+  if (out.length === 0) return { errors: { form: { key: 'Enter how much arrived for at least one fabric' } } };
   return { data: out };
 };

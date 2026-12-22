@@ -10,16 +10,18 @@ interface StatCardProps {
   unit?: string;
   note?: ReactNode;
   noteTone?: 'default' | 'warn';
+  /** Smaller on phones, for three cards side by side on a narrow screen. */
+  compact?: boolean;
 }
 
-export const StatCard = ({ tone, label, value, unit, note, noteTone = 'default' }: StatCardProps) => (
-  <div className="min-w-0 rounded-lg border border-border bg-surface-0 p-4 shadow-card">
-    <p className="flex items-center gap-2 text-label text-ink-muted">
-      <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-pill', TONE_DOT[tone])} />
+export const StatCard = ({ tone, label, value, unit, note, noteTone = 'default', compact = false }: StatCardProps) => (
+  <div className={cn('min-w-0 rounded-lg border border-border bg-surface-0 shadow-card', compact ? 'p-3 sm:p-4' : 'p-4')}>
+    <p className={cn('flex items-start gap-2 text-ink-muted', compact ? 'text-caption sm:items-center sm:text-label' : 'items-center text-label')}>
+      <span aria-hidden className={cn('h-2 w-2 shrink-0 rounded-pill', compact && 'mt-1 sm:mt-0', TONE_DOT[tone])} />
       {label}
     </p>
-    <p className="mt-2 flex items-baseline gap-1.5">
-      <span className="tabular text-numeral text-ink">{value}</span>
+    <p className={cn('flex items-baseline gap-1.5', compact ? 'mt-1 sm:mt-2' : 'mt-2')}>
+      <span className={cn('tabular text-ink', compact ? 'text-title sm:text-numeral' : 'text-numeral')}>{value}</span>
       {unit && <span className="text-label text-ink-muted">{unit}</span>}
     </p>
     {note && (

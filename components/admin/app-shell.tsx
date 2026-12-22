@@ -4,6 +4,7 @@ import { Menu } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type ReactNode } from 'react';
 import { IconButton } from '@/components/ui/icon-button';
+import { cn } from '@/lib/cn';
 import { Toaster } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 import { hydrateAuth, useAuthStore } from '@/lib/auth-store';
@@ -14,7 +15,8 @@ import { Sidebar } from './sidebar';
 import { Loader } from '@/components/ui/loader';
 
 /**
- * Fixed sidebar from lg up; an off-canvas menu below. The language toggle sits in the top-right corner.
+ * Fixed sidebar from lg up; an off-canvas menu below. The language toggle sits in the top bar below lg,
+ * and in each page header from lg up (no top bar there, to save space).
  * Pages render only for a logged-in user (anyone else is sent to /login) and only once the saved
  * language is known, so a refresh never shows one language and then switches to the other.
  */
@@ -112,18 +114,36 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
         </aside>
       )}
 
-      {ready && menuOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div aria-hidden className="absolute inset-0 bg-scrim" onClick={() => setMenuOpen(false)} />
-          <aside className="relative h-full w-sidebar animate-slide-in shadow-overlay">
+      {/* Small screens: the menu stays mounted and slides in from the left (and back out), the page dims behind it.
+          Hidden (visibility) once closed, so its links are out of the tab order. */}
+      {ready && (
+        <div
+          className={cn(
+            'fixed inset-0 z-40 transition-[visibility] duration-500 lg:hidden',
+            menuOpen ? 'visible' : 'pointer-events-none invisible',
+          )}
+          aria-hidden={!menuOpen}
+        >
+          <div
+            aria-hidden
+            className={cn('absolute inset-0 bg-scrim transition-opacity duration-500 ease-in-out', menuOpen ? 'opacity-100' : 'opacity-0')}
+            onClick={() => setMenuOpen(false)}
+          />
+          <aside
+            className={cn(
+              'relative h-full w-sidebar shadow-overlay transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] will-change-transform',
+              menuOpen ? 'translate-x-0' : '-translate-x-full',
+            )}
+          >
             <Sidebar onNavigate={() => setMenuOpen(false)} />
           </aside>
         </div>
       )}
 
       <div className="lg:pl-sidebar">
-        <div className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-surface-0 px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center gap-2 lg:hidden">
+        {/* Phones and tablets only: the menu button and language toggle. From lg up the toggle is in the page header. */}
+        <div className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-border bg-surface-0 px-4 sm:px-6 lg:hidden">
+          <div className="flex items-center gap-2">
             <IconButton label={t('Open menu')} onClick={() => setMenuOpen(true)} aria-expanded={menuOpen}>
               <Menu size={20} strokeWidth={1.8} />
             </IconButton>

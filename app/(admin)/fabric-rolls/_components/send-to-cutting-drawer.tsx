@@ -7,12 +7,12 @@ import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, describedBy } from '@/components/ui/field';
 import { useApiData } from '@/hooks/use-api-data';
 import { api, errorMessage } from '@/lib/api';
-import { ITEMS } from '@/lib/constants';
-import { bundleAvailable, bundleSent, bundleUnit, validateSendToCutting, type Msg, type SendErrors } from '@/lib/fabric';
+import { FABRICS } from '@/lib/constants';
+import { bundleAvailable, bundleSent, bundleUnit, fabricKey, validateSendToCutting, type Msg, type SendErrors } from '@/lib/fabric';
 import { formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { productItems } from '@/lib/products';
-import type { Item, Unit } from '@/lib/types';
+import { productFabrics } from '@/lib/products';
+import type { Fabric, Unit } from '@/lib/types';
 import { CuttingTransfers } from './cutting-transfers';
 import { newRequestKey } from './receive-fabric-drawer';
 import { Loader } from '@/components/ui/loader';
@@ -28,24 +28,24 @@ interface SendToCuttingDrawerProps {
 export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: SendToCuttingDrawerProps) => {
   const t = useT();
   const { data, error, loading } = useApiData(() => api.getProduct(productCode), [productCode]);
-  const [values, setValues] = useState<Partial<Record<Item, string>>>({});
+  const [values, setValues] = useState<Partial<Record<Fabric, string>>>({});
   const [errors, setErrors] = useState<SendErrors>({});
   const [formError, setFormError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
   const requestKey = useRef(newRequestKey());
   const msg = (m?: Msg) => (m ? t(m.key, m.vars) : undefined);
 
-  const items = useMemo(() => (data ? (productItems(data.product) ?? ITEMS) : []), [data]);
+  const items = useMemo(() => (data ? productFabrics(data.product) : []), [data]);
   /** Each component's bundle: its unit and how much can still be sent. */
   const bundles = useMemo(() => {
-    const map: Partial<Record<Item, { unit: Unit; available: number; sent: number }>> = {};
+    const map: Partial<Record<Fabric, { unit: Unit; available: number; sent: number }>> = {};
     for (const b of data?.rawMaterials ?? [])
       if (items.includes(b.item)) map[b.item] = { unit: bundleUnit(b), available: bundleAvailable(b), sent: bundleSent(b) };
     return map;
   }, [data, items]);
   const nothingToSend = data !== null && items.every((i) => !bundles[i] || bundles[i]!.available <= 0);
 
-  const setValue = (item: Item, v: string) => {
+  const setValue = (item: Fabric, v: string) => {
     setValues((prev) => ({ ...prev, [item]: v.replace(',', '.') }));
     setErrors({});
     setFormError(null);
@@ -58,8 +58,8 @@ export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: Sen
     const result = validateSendToCutting(values, bundles);
     if (result.errors) {
       setErrors(result.errors);
-      const first = ITEMS.find((i) => result.errors.items?.[i]) ?? items.find((i) => (bundles[i]?.available ?? 0) > 0);
-      if (first) document.getElementById(`send-${first}`)?.focus();
+      const first = FABRICS.find((i) => result.errors.items?.[i]) ?? items.find((i) => (bundles[i]?.available ?? 0) > 0);
+      if (first) document.getElementById(`send-${fabricKey(first)}`)?.focus();
       return;
     }
     setSaving(true);
@@ -77,7 +77,7 @@ export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: Sen
       open={open}
       onClose={saving ? () => undefined : onClose}
       title={t('Send to Cutting — {code}', { code: productCode })}
-      description={t('Give raw material from the store to the Cutting department. Enter how much of each component goes.')}
+      description={t('Give raw material from the store to the Cutting department. Enter how much of each fabric goes.')}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>
@@ -105,7 +105,7 @@ export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: Sen
             )}
             {items.map((item) => {
               const b = bundles[item];
-              const id = `send-${item}`;
+              const id = `send-${fabricKey(item)}`;
               const e = msg(errors.items?.[item]);
               return (
                 <fieldset key={item} className="rounded-lg border border-border p-4">

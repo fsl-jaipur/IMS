@@ -3,37 +3,14 @@ import {
   bundleAvailable,
   bundleUnit,
   emptyReceiveForm,
-  fabricRows,
+  rawMaterialRows,
   receiveFieldOrder,
   validateReceive,
+  validateCuttingReceive,
   validateSendToCutting,
   type ReceiveFormValues,
 } from './fabric';
-import type { OverviewBundle, ProductProgress } from './types';
-
-const product = (code: string): ProductProgress => ({
-  productCode: code,
-  imageUrl: null,
-  receivedAt: '2026-12-01T00:00:00Z',
-  cut: 0,
-  inStitching: 0,
-  inJobWork: 0,
-  inFinishing: 0,
-  rejected: 0,
-  packedReady: 0,
-  lastUpdate: null,
-});
-const bundle = (code: string, item: OverviewBundle['item'], over: Partial<OverviewBundle> = {}): OverviewBundle => ({
-  productCode: code,
-  item,
-  bundleNumber: null,
-  receivedMeters: 100,
-  rejectedMeters: 0,
-  usedMeters: 0,
-  remainingMeters: 100,
-  receivedAt: '2026-12-02T00:00:00Z',
-  ...over,
-});
+import type { RawMaterialRow } from './types';
 
 const form = (patch: (f: ReceiveFormValues) => void, code = 'K-1') => {
   const f = emptyReceiveForm(code);
@@ -41,29 +18,64 @@ const form = (patch: (f: ReceiveFormValues) => void, code = 'K-1') => {
   return f;
 };
 
-describe('fabricRows', () => {
-  it('groups bundles per product and works out the status', () => {
-    const rows = fabricRows(
-      [product('K-1'), product('K-2'), product('K-3')],
-      [
-        bundle('K-1', 'Top'),
-        bundle('K-1', 'Bottom', { receivedMeters: 50.5, rejectedMeters: 0.5, remainingMeters: 50 }),
-        bundle('K-1', 'Dupatta'),
-        bundle('K-2', 'Top', { usedMeters: 90, remainingMeters: 10 }),
-      ],
-    );
-    expect(rows.map((r) => r.status)).toEqual(['Fully received', 'Partly received', 'Not received']);
-    expect(rows[0].receivedMeters).toBe(250.5);
-    expect(rows[0].remainingMeters).toBe(250);
-    expect(rows[1].low).toBe(true);
-    expect(rows[0].low).toBe(false);
-    expect(rows[2].bundles).toEqual({});
-  });
-
-  it("only expects bundles for the product's own components", () => {
-    const [row] = fabricRows([{ ...product('K-4'), items: ['Top', 'Bottom'] }], [bundle('K-4', 'Top'), bundle('K-4', 'Bottom')]);
-    expect(row.status).toBe('Fully received');
+describe('rawMaterialRows', () => {
+  const cell = (state: RawMaterialRow['top']['state'], quantity = 0, unit: RawMaterialRow['top']['unit'] = 'METERS') => ({ state, quantity, unit });
+  it("maps the backend's status and keeps only the product's own components", () => {
+    const [row] = rawMaterialRows([
+      {
+        productCode: 'K-1',
+        imageUrl: null,
+        top: cell('RECEIVED', 100),
+        bottom: cell('NOT_RECEIVED'),
+        dupatta: cell('NOT_IN_PRODUCT'),
+        status: 'PARTLY_RECEIVED',
+      },
+    ]);
+    expect(row.status).toBe('Partly received');
     expect(row.items).toEqual(['Top', 'Bottom']);
+    expect(row.cells.Top.quantity).toBe(100);
+  });
+  it('names PENDING as not received', () => {
+    const [row] = rawMaterialRows([
+      { productCode: 'K-2', imageUrl: null, top: cell('NOT_RECEIVED'), bottom: cell('NOT_RECEIVED'), dupatta: cell('NOT_RECEIVED'), status: 'PENDING' },
+    ]);
+    expect(row.status).toBe('Not received');
+  });
+});
+
+describe('lining fabric', () => {
+  it('receives Top Lining like any other bundle, with its own field id', () => {
+    const r = validateReceive(
+      form((f) => {
+        f.bundles['Top Lining'] = { unit: 'PIECES', quantity: '1.5', bundleNumber: '' };
+      }),
+      ['Top', 'Top Lining'],
+    );
+    expect(r.errors?.bundles?.['Top Lining']?.quantity).toBe('Enter whole pieces, more than 0');
+    expect(receiveFieldOrder(r.errors!, ['Top', 'Top Lining'])).toBe('receive-Top-Lining-quantity');
+  });
+  it('sends lining fabric to Cutting', () => {
+    expect(validateSendToCutting({ 'Bottom Lining': '20' }, { 'Bottom Lining': { unit: 'METERS', available: 30 } }).data).toEqual([
+      { item: 'Bottom Lining', quantity: 20 },
+    ]);
+  });
+});
+
+describe('validateCuttingReceive', () => {
+  const balances = {
+    Top: { unit: 'METERS' as const, notYetReceived: 95 },
+    'Top Lining': { unit: 'PIECES' as const, notYetReceived: 10 },
+  };
+  it('accepts up to what is not received yet, with the unit', () => {
+    expect(validateCuttingReceive({ Top: '95', 'Top Lining': '' }, balances).data).toEqual([{ item: 'Top', quantity: 95, unit: 'METERS' }]);
+  });
+  it('refuses more than was sent, and part pieces', () => {
+    const r = validateCuttingReceive({ Top: '96', 'Top Lining': '2.5' }, balances);
+    expect(r.errors?.items?.Top).toEqual({ key: 'Only {n} not received yet', vars: { n: 95 } });
+    expect(r.errors?.items?.['Top Lining']?.key).toBe('Enter whole pieces, more than 0');
+  });
+  it('needs at least one line', () => {
+    expect(validateCuttingReceive({}, balances).errors?.form?.key).toBe('Enter how much arrived for at least one fabric');
   });
 });
 

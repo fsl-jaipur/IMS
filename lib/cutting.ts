@@ -1,5 +1,6 @@
-import { ITEMS, PARTS } from './constants';
-import type { Bundle, CuttingPart, CuttingRequest, Item, Part, QtyEntry, Size, StageRow } from './types';
+import { FABRICS, ITEMS, LINING_OF, PARTS } from './constants';
+import { fabricKey } from './fabric';
+import type { Bundle, CuttingPart, CuttingRequest, Fabric, Item, Part, QtyEntry, Size, StageRow } from './types';
 
 /**
  * Rules for the Cutting screen. They mirror the backend (usp_RecordCutting, usp_RefreshCutSets,
@@ -123,16 +124,16 @@ export const cuttingSummary = (stages: StageRow[], parts: CuttingPart[] = [], li
   };
 };
 
-/** Fabric bundles of the product by item (only received ones). */
-export const bundlesByItem = (bundles: Bundle[]): Partial<Record<Item, Bundle>> =>
-  Object.fromEntries(bundles.map((b) => [b.item, b])) as Partial<Record<Item, Bundle>>;
+/** Fabric bundles of the product by fabric, lining included (only received ones). */
+export const bundlesByItem = (bundles: Bundle[]): Partial<Record<Fabric, Bundle>> =>
+  Object.fromEntries(bundles.map((b) => [b.item, b])) as Partial<Record<Fabric, Bundle>>;
 
 /**
  * Bundles Cutting can cut from: the store has sent some of it to Cutting.
  * An older backend has no sends (no `sentToCutting`), so there a received bundle is enough.
  */
-export const bundlesAtCutting = (bundles: Bundle[], components: Item[] = ITEMS): Partial<Record<Item, Bundle>> =>
-  bundlesByItem(bundles.filter((b) => components.includes(b.item) && (b.sentToCutting === undefined || n(b.sentToCutting) > 0)));
+export const bundlesAtCutting = (bundles: Bundle[], fabrics: Fabric[] = ITEMS): Partial<Record<Fabric, Bundle>> =>
+  bundlesByItem(bundles.filter((b) => fabrics.includes(b.item) && (b.sentToCutting === undefined || n(b.sentToCutting) > 0)));
 
 /* ---------------- record cutting ---------------- */
 
@@ -146,8 +147,8 @@ export interface RejectPartLine {
 export interface CuttingFormValues {
   /** Good pieces per part. */
   cut: Partial<Record<Part, string>>;
-  /** Fabric used per item (meters), optional. */
-  meters: Record<Item, string>;
+  /** Fabric used per fabric bundle (meters), lining included; optional. */
+  meters: Partial<Record<Fabric, string>>;
   rejects: RejectPartLine[];
 }
 
@@ -155,7 +156,7 @@ export type RejectField = 'part' | 'qty' | 'reason';
 
 export interface CuttingFormErrors {
   cut?: Partial<Record<Part, Msg>>;
-  meters?: Partial<Record<Item, Msg>>;
+  meters?: Partial<Record<Fabric, Msg>>;
   /** An item with pieces but no fabric received. */
   items?: Partial<Record<Item, Msg>>;
   rejects?: Record<number, Partial<Record<RejectField, Msg>>>;
@@ -164,7 +165,7 @@ export interface CuttingFormErrors {
 
 export const emptyCuttingForm = (): CuttingFormValues => ({
   cut: {},
-  meters: { Top: '', Bottom: '', Dupatta: '' },
+  meters: {},
   rejects: [],
 });
 
@@ -176,7 +177,7 @@ const itemOf = (part: Part): Item => PARTS.find((p) => p.part === part)!.item;
  */
 export const validateCutting = (
   v: CuttingFormValues,
-  bundles: Partial<Record<Item, Pick<Bundle, 'remainingMeters'>>>,
+  bundles: Partial<Record<Fabric, Pick<Bundle, 'remainingMeters'>>>,
   parts: Part[],
 ): { errors: CuttingFormErrors; body?: undefined } | { errors?: undefined; body: CuttingRequest } => {
   const errors: CuttingFormErrors = {};
@@ -226,7 +227,9 @@ export const validateCutting = (
   for (const item of ITEMS) {
     const hasPieces = [...lines.values()].some((l) => itemOf(l.part) === item);
     if (hasPieces && !bundles[item]) set('items', item, msg('{item} raw material has not been sent to Cutting yet', { item }));
-    const raw = v.meters[item].trim();
+  }
+  for (const item of FABRICS) {
+    const raw = (v.meters[item] ?? '').trim();
     if (!raw) continue;
     if (!METERS.test(raw) || Number(raw) <= 0) set('meters', item, msg('Enter meters as a number more than 0 (up to 2 decimals)'));
     else if (!bundles[item]) set('meters', item, msg('{item} raw material has not been sent to Cutting yet', { item }));
@@ -234,9 +237,9 @@ export const validateCutting = (
       set('meters', item, msg('Only {m} m of this fabric is left', { m: n(bundles[item]?.remainingMeters) }));
   }
 
-  const fabric = ITEMS.filter((item) => v.meters[item].trim() && !errors.meters?.[item]).map((item) => ({
+  const fabric = FABRICS.filter((item) => (v.meters[item] ?? '').trim() && !errors.meters?.[item]).map((item) => ({
     item,
-    meters: Number(v.meters[item].trim()),
+    meters: Number((v.meters[item] ?? '').trim()),
   }));
   const hasErrors = errors.cut || errors.meters || errors.items || errors.rejects;
   if (!hasErrors && lines.size === 0 && fabric.length === 0) errors.form = msg('Enter the pieces cut or rejected');
@@ -260,7 +263,10 @@ export const cuttingFieldOrder = (e: CuttingFormErrors, v: CuttingFormValues, pa
     const own = parts.filter((p) => itemOf(p) === item);
     for (const p of own) if (e.cut?.[p]) return partInputId(p);
     if (e.items?.[item] && own[0]) return partInputId(own[0]);
-    if (e.meters?.[item]) return `meters-${item}`;
+    if (e.meters?.[item]) return metersInputId(item);
+    // Its lining fabric's box comes right after.
+    const lining = FABRICS.find((f) => LINING_OF[f] === item);
+    if (lining && e.meters?.[lining]) return metersInputId(lining);
   }
   for (const r of v.rejects) {
     const re = e.rejects?.[r.id];
@@ -269,6 +275,9 @@ export const cuttingFieldOrder = (e: CuttingFormErrors, v: CuttingFormValues, pa
   }
   return e.form && parts[0] ? partInputId(parts[0]) : null;
 };
+
+/** Input id of a fabric's "meters used" box ("Top Lining" → meters-Top-Lining). */
+export const metersInputId = (fabric: Fabric): string => `meters-${fabricKey(fabric)}`;
 
 /** Input id of a part's box ("Top lining" → cut-Top-lining). */
 export const partInputId = (part: Part): string => `cut-${part.replace(/\s+/g, '-')}`;

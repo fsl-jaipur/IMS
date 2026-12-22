@@ -10,7 +10,7 @@ const OPTIONS: { lang: Lang; label: string; htmlLang: string }[] = [
   { lang: 'hi', label: 'हिंदी', htmlLang: 'hi' },
 ];
 
-/** English / हिंदी switch in the top-right corner. The choice is saved until the user switches again. */
+/** English / हिंदी switch: in the top bar on small screens, at the top right of the page header from lg up. The choice is saved until the user switches again. */
 export const LanguageToggle = () => {
   const lang = useLanguageStore((s) => s.lang);
   const setLang = useLanguageStore((s) => s.setLang);

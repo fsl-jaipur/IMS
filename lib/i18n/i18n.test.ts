@@ -9,7 +9,7 @@ const NEXT_POINTS_FOR_TEST = {
   JOB_WORK: 'Job Work: receive, assign, record finished pieces, send to Finishing',
   FINISHING: 'Finishing: receive, mark finished and packed, record rejections',
 };
-import { ITEMS, PARTS, ROLE_HELP, ROLE_LABEL, STAGES } from '../constants';
+import { FABRICS, ITEMS, PARTS, ROLE_HELP, ROLE_LABEL, STAGES } from '../constants';
 import { buildAlerts } from '../logic';
 import { HI } from './hi';
 import { translate, tn, type T } from './index';
@@ -109,7 +109,11 @@ describe('Hindi dictionary', () => {
       ...FABRIC_STATUSES,
       'Running low',
       // Form messages in lib/fabric.ts, shown through t().
-      ...[...readFileSync(join(ROOT, 'lib', 'fabric.ts'), 'utf8').matchAll(/= '([A-Z][^']+)'/g)].map((m) => m[1]),
+      // (ALL-CAPS backend codes such as 'NOT_IN_PRODUCT' are not messages.)
+      ...[...readFileSync(join(ROOT, 'lib', 'fabric.ts'), 'utf8').matchAll(/= '([A-Z][^']+)'/g)]
+        .map((m) => m[1])
+        .filter((k) => k !== k.toUpperCase()),
+      ...FABRICS,
       // Rule messages in lib/cutting.ts and lib/departments.ts, shown through t().
       ...['cutting.ts', 'departments.ts'].flatMap((f) =>
         [...readFileSync(join(ROOT, 'lib', f), 'utf8').matchAll(/msg\('([^']+)'/g)].map((m) => m[1]),

@@ -119,10 +119,11 @@ export const ProductsView = () => {
     <>
       <PageHeader
         title={t('Products')}
+        stretchActions
         subtitle={`${tn(t, products.length, '{n} product', '{n} products')} · ${t('{n} in production', { n: inProduction })}`}
         actions={
           <>
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <Search
                 aria-hidden
                 size={16}
@@ -133,15 +134,16 @@ export const ProductsView = () => {
                 type="search"
                 aria-label={t('Search products by Product ID')}
                 placeholder={t('Search Product ID')}
-                className="w-64 max-w-full pl-9"
+                className="w-full pl-9 sm:w-64"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
             {canEdit && (
-              <Button variant="primary" onClick={openAdd}>
+              <Button variant="primary" className="shrink-0" onClick={openAdd}>
                 <Plus aria-hidden size={16} strokeWidth={1.8} />
-                {t('Add product')}
+                <span className="sm:hidden">{t('Add')}</span>
+                <span className="hidden sm:inline">{t('Add product')}</span>
               </Button>
             )}
           </>
@@ -164,7 +166,11 @@ export const ProductsView = () => {
         </Card>
       ) : (
         <>
-          <div role="group" aria-label={t('Filter by status')} className="mb-4 flex flex-wrap gap-2">
+          <div
+            role="group"
+            aria-label={t('Filter by status')}
+            className="scrollbar-none -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:mb-4 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0"
+          >
             <Chip
               pressed={!showDeleted && status === 'All'}
               onToggle={() => {

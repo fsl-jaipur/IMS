@@ -1,4 +1,4 @@
-import type { Item, Part, Role, Size, StageCode } from './types';
+import type { Fabric, Item, Part, Role, Size, StageCode } from './types';
 
 /**
  * Base path for API calls. Requests stay on this app's own origin and next.config.mjs forwards them
@@ -7,6 +7,10 @@ import type { Item, Part, Role, Size, StageCode } from './types';
 export const API_URL = '/api';
 
 export const ITEMS: Item[] = ['Top', 'Bottom', 'Dupatta'];
+/** Every fabric bundle, in screen order: each lining fabric right after its component. */
+export const FABRICS: Fabric[] = ['Top', 'Top Lining', 'Bottom', 'Bottom Lining', 'Dupatta'];
+/** The component a lining fabric belongs to (Top Lining → Top). */
+export const LINING_OF: Partial<Record<Fabric, Item>> = { 'Top Lining': 'Top', 'Bottom Lining': 'Bottom' };
 /** Sizes used until the list from the backend arrives (Admin can add more on the Sizes page). */
 export const DEFAULT_SIZES: Size[] = ['M', 'L', 'XL', 'XXL'];
 

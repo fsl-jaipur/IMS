@@ -9,12 +9,13 @@ import { Field, Input, Select, describedBy } from '@/components/ui/field';
 import { useApiData } from '@/hooks/use-api-data';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { ITEMS } from '@/lib/constants';
+import { FABRICS, LINING_OF } from '@/lib/constants';
 import {
   bundleAvailable,
   bundleReceived,
   bundleUnit,
   emptyReceiveForm,
+  fabricKey,
   receiveFieldOrder,
   validateReceive,
   type BundleInput,
@@ -24,8 +25,8 @@ import {
 } from '@/lib/fabric';
 import { formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { productItems } from '@/lib/products';
-import type { Bundle, Item, Unit } from '@/lib/types';
+import { productFabrics } from '@/lib/products';
+import type { Bundle, Fabric, Unit } from '@/lib/types';
 import { Loader } from '@/components/ui/loader';
 
 interface ReceiveFabricDrawerProps {
@@ -48,9 +49,9 @@ const UNITS: { unit: Unit; label: string }[] = [
 ];
 
 /** Meters / Pieces as two radio buttons. Locked once the bundle has had a delivery. */
-const UnitPicker = ({ item, value, locked, onChange }: { item: Item; value: Unit; locked: boolean; onChange: (u: Unit) => void }) => {
+const UnitPicker = ({ item, value, locked, onChange }: { item: Fabric; value: Unit; locked: boolean; onChange: (u: Unit) => void }) => {
   const t = useT();
-  const name = `receive-${item}-unit`;
+  const name = `receive-${fabricKey(item)}-unit`;
   return (
     <fieldset>
       <legend className="mb-1.5 text-label text-ink">{t('Counted in')}</legend>
@@ -102,21 +103,19 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
   const code = values.productCode;
   const product = useApiData(() => (code ? api.getProduct(code) : Promise.resolve(null)), [code]);
   const existing = useMemo(() => {
-    const map: Partial<Record<Item, Bundle>> = {};
+    const map: Partial<Record<Fabric, Bundle>> = {};
     for (const b of product.data?.rawMaterials ?? []) map[b.item] = b;
     return map;
   }, [product.data]);
-  const items = useMemo(
-    () => (product.data ? (productItems(product.data.product) ?? ITEMS) : []),
-    [product.data],
-  );
+  // Its components, plus Top Lining / Bottom Lining when that component has lining.
+  const items = useMemo(() => (product.data ? productFabrics(product.data.product) : []), [product.data]);
 
   // Put each bundle's saved unit into the form once the product has loaded.
   useEffect(() => {
     if (!product.data) return;
     setValues((v) => {
       const bundles = { ...v.bundles };
-      for (const i of ITEMS) if (existing[i]) bundles[i] = { ...bundles[i], unit: bundleUnit(existing[i]!) };
+      for (const i of FABRICS) if (existing[i]) bundles[i] = { ...bundles[i], unit: bundleUnit(existing[i]!) };
       return { ...v, bundles };
     });
   }, [product.data, existing]);
@@ -130,8 +129,14 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
     if (submitted) setErrors(validateReceive(next, items).errors ?? {});
   };
 
-  const setBundle = <K extends keyof BundleInput>(item: Item, key: K, value: BundleInput[K]) =>
+  const setBundle = <K extends keyof BundleInput>(item: Fabric, key: K, value: BundleInput[K]) =>
     change({ ...values, bundles: { ...values.bundles, [item]: { ...values.bundles[item], [key]: value } } });
+
+  // A number typed in meters means nothing in pieces (and back): switching the unit empties the quantity.
+  const setUnit = (item: Fabric, unit: Unit) => {
+    if (values.bundles[item].unit === unit) return;
+    change({ ...values, bundles: { ...values.bundles, [item]: { ...values.bundles[item], unit, quantity: '' } } });
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -162,7 +167,7 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
       open={open}
       onClose={saving ? () => undefined : onClose}
       title={t('Receive raw material')}
-      description={t('Enter what arrived for each component, in pieces or meters. Leave a component empty if it did not come.')}
+      description={t('Enter what arrived for each fabric, in pieces or meters. Leave a fabric empty if it did not come.')}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>
@@ -217,7 +222,7 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
                 const e = errors.bundles?.[item] ?? {};
                 const had = existing[item];
                 const unit = b.unit;
-                const id = (k: 'quantity' | 'bundleNumber') => `receive-${item}-${k}`;
+                const id = (k: 'quantity' | 'bundleNumber') => `receive-${fabricKey(item)}-${k}`;
                 return (
                   <fieldset key={item} className="rounded-lg border border-border p-4">
                     <legend className="flex items-center gap-2 px-1 text-heading text-ink">
@@ -228,6 +233,11 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
                         <Badge tone="muted">{t('Not received')}</Badge>
                       )}
                     </legend>
+                    {LINING_OF[item] && (
+                      <p className="mb-3 text-caption text-ink-muted">
+                        {t('Lining fabric for the {item}. It is cut with the {item} set.', { item: t(LINING_OF[item]!) })}
+                      </p>
+                    )}
                     {had && (
                       <p className="mb-3 text-caption text-ink-muted">
                         {t('This delivery is added to it. {q} available for Cutting now.', {
@@ -236,7 +246,7 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
                       </p>
                     )}
                     <div className="flex flex-col gap-4">
-                      <UnitPicker item={item} value={unit} locked={Boolean(had)} onChange={(u) => setBundle(item, 'unit', u)} />
+                      <UnitPicker item={item} value={unit} locked={Boolean(had)} onChange={(u) => setUnit(item, u)} />
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Field
                           id={id('quantity')}

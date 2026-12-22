@@ -38,7 +38,8 @@ export const DepartmentsView = () => {
   // Raw material is for Admin and Account manager only (as the backend allows).
   const seesRaw = !!role && DASHBOARD_ROLES.includes(role);
   const tabs = seesRaw ? TABS : TABS.filter((d) => d.code !== 'RAW_MATERIAL');
-  const [dept, setDept] = useState<Dept>('CUTTING');
+  // Unknown until the link and role are read: showing a default tab first would load its data for nothing.
+  const [dept, setDept] = useState<Dept | null>(null);
 
   useEffect(() => {
     const asked = readDept();
@@ -57,7 +58,12 @@ export const DepartmentsView = () => {
     <>
       <PageHeader title={t('Departments')} subtitle={t('Raw material is received and sent to Cutting. Cutting records parts and complete sets. Sizes start in Stitching, when pieces are given to a tailor.')} />
 
-      <div role="tablist" aria-label={t('Departments')} className="mb-6 flex flex-wrap gap-2">
+      {/* Phones: one row of small tabs that scrolls sideways. From sm up they wrap. */}
+      <div
+        role="tablist"
+        aria-label={t('Departments')}
+        className="scrollbar-none -mx-4 mb-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:mb-6 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0"
+      >
         {tabs.map((s, i) => {
           const selected = s.code === dept;
           return (
@@ -70,7 +76,7 @@ export const DepartmentsView = () => {
               aria-controls="department-panel"
               onClick={() => choose(s.code)}
               className={cn(
-                'inline-flex h-9 items-center gap-2 rounded-pill border px-4 text-label transition-colors',
+                'inline-flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-pill border px-3 text-caption transition-colors sm:h-9 sm:px-4 sm:text-label',
                 selected ? 'border-production-700 bg-production-50 text-production-700' : 'border-border-strong bg-surface-0 text-ink hover:bg-surface-100',
               )}
             >
@@ -81,7 +87,7 @@ export const DepartmentsView = () => {
       </div>
 
       <div id="department-panel" role="tabpanel" aria-labelledby={`tab-${dept}`}>
-        {dept === 'RAW_MATERIAL' ? (
+        {dept === null ? null : dept === 'RAW_MATERIAL' ? (
           <RawMaterialView />
         ) : dept === 'CUTTING' ? (
           <CuttingView />

@@ -25,7 +25,8 @@ export const Chip = ({ pressed, onToggle, locked, tone = 'fabric', count, childr
     title={locked ? 'Required stage, always included' : undefined}
     onClick={locked ? undefined : onToggle}
     className={cn(
-      'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-pill border px-3 text-label transition-colors',
+      // Smaller on phones, so a row of filters fits.
+      'inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-pill border px-2.5 text-caption transition-colors sm:h-8 sm:gap-1.5 sm:px-3 sm:text-label',
       locked
         ? 'cursor-default border-border bg-surface-100 text-ink-muted'
         : pressed
@@ -34,9 +35,9 @@ export const Chip = ({ pressed, onToggle, locked, tone = 'fabric', count, childr
     )}
   >
     {locked ? (
-      <Lock aria-hidden size={13} strokeWidth={1.8} />
+      <Lock aria-hidden size={12} strokeWidth={1.8} />
     ) : (
-      pressed && <Check aria-hidden size={14} strokeWidth={1.8} />
+      pressed && <Check aria-hidden size={13} strokeWidth={1.8} />
     )}
     {children}
     {count !== undefined && <span className="tabular text-ink-muted">{count}</span>}

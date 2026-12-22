@@ -180,6 +180,33 @@ describe('validateCutting', () => {
   });
 });
 
+describe('lining fabric used in Cutting', () => {
+  const parts = partsFor({ topHasLining: true, bottomHasLining: false }, 'Top');
+  it('sends meters used for the lining fabric bundle too', () => {
+    const r = validateCutting(
+      form((f) => {
+        f.cut.Front = '10';
+        f.meters.Top = '12';
+        f.meters['Top Lining'] = '6.5';
+      }),
+      { Top: { remainingMeters: 50 }, 'Top Lining': { remainingMeters: 20 } },
+      parts,
+    );
+    expect(r.body?.fabric).toEqual([
+      { item: 'Top', meters: 12 },
+      { item: 'Top Lining', meters: 6.5 },
+    ]);
+  });
+  it('refuses more lining fabric than is left, and focuses its box', () => {
+    const v = form((f) => {
+      f.meters['Top Lining'] = '25';
+    });
+    const r = validateCutting(v, { Top: { remainingMeters: 50 }, 'Top Lining': { remainingMeters: 20 } }, parts);
+    expect(r.errors?.meters?.['Top Lining']).toEqual({ key: 'Only {m} m of this fabric is left', vars: { m: 20 } });
+    expect(cuttingFieldOrder(r.errors!, v, parts)).toBe('meters-Top-Lining');
+  });
+});
+
 describe('validateSend', () => {
   it('sends only complete sets that are ready, with no size', () => {
     const items = [

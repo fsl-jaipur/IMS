@@ -192,6 +192,9 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
                     checked={workType === w}
                     onChange={() => {
                       setWorkType(w);
+                      // Each option has its own field (worker / company): empty the one that is no longer shown.
+                      if (w === 'OUTSOURCE') change({ ...values, employeeId: '' });
+                      else setCompany('');
                       setCompanyError(undefined);
                       setFormError(null);
                       requestKey.current = newRequestKey();

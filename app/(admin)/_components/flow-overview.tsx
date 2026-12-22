@@ -61,7 +61,7 @@ export const FlowOverview = ({ overview }: { overview: Overview }) => {
         </dl>
       </div>
 
-      <ol className="grid gap-3 border-t border-border p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-4" aria-label={t('Departments')}>
+      <ol className="grid gap-2 border-t border-border p-3 sm:grid-cols-2 sm:gap-3 sm:p-5 xl:grid-cols-4" aria-label={t('Departments')}>
         <Dept
           title={`1. ${t('Cutting')}`}
           here={cutting?.inDepartment ?? 0}
@@ -136,34 +136,40 @@ const DeptFor = ({
 
 const Dept = ({ title, here, now, totals, footer, footerTone }: { title: string; here: number; now: Line[]; totals: Line[]; footer: Line; footerTone?: 'ok' }) => {
   const t = useT();
+  // Phones: name and pieces on one line, then "now" and totals side by side, so the four boxes stay short.
+  // From sm up: stacked, totals pushed to the bottom so the boxes in a row line up.
   return (
-    <li className="flex min-w-0 flex-col rounded-md bg-production-50 p-4">
-      <p className="text-label text-production-700">{title}</p>
-      <p className="mt-1 text-production-700">
-        <span className="tabular text-numeral">{formatNumber(here)}</span>{' '}
-        <span className="text-label font-normal">{t('pieces here')}</span>
-      </p>
-      <dl className="mt-3 flex flex-col gap-1.5 text-caption">
-        {now.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-2">
-            <dt className="font-normal text-ink">{k}</dt>
-            <dd className="tabular font-semibold text-ink">{formatNumber(v)}</dd>
+    <li className="flex min-w-0 flex-col rounded-md bg-production-50 p-3 sm:p-4">
+      <div className="flex items-baseline justify-between gap-2 sm:block">
+        <p className="text-label text-production-700">{title}</p>
+        <p className="text-production-700 sm:mt-1">
+          <span className="tabular text-title sm:text-numeral">{formatNumber(here)}</span>{' '}
+          <span className="text-caption font-normal sm:text-label">{t('pieces here')}</span>
+        </p>
+      </div>
+      <div className="mt-2 grid flex-1 grid-cols-2 gap-x-3 sm:mt-3 sm:flex sm:flex-col">
+        <dl className="flex flex-col gap-1 text-caption sm:gap-1.5">
+          {now.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-2">
+              <dt className="font-normal text-ink">{k}</dt>
+              <dd className="tabular font-semibold text-ink">{formatNumber(v)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div aria-hidden className="hidden min-h-3 flex-1 sm:block" />
+        <dl className="flex flex-col gap-1 border-l border-production-200 pl-3 text-caption sm:gap-1.5 sm:border-l-0 sm:border-t sm:pl-0 sm:pt-3">
+          {totals.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-2">
+              <dt className="font-normal text-ink">{k}</dt>
+              <dd className="tabular font-normal text-ink">{formatNumber(v)}</dd>
+            </div>
+          ))}
+          <div className={cn('flex justify-between gap-2 font-semibold', footerTone === 'ok' ? 'text-success' : 'text-production-700')}>
+            <dt>{footer[0]}</dt>
+            <dd className="tabular">{formatNumber(footer[1])}</dd>
           </div>
-        ))}
-      </dl>
-      <div aria-hidden className="min-h-3 flex-1" />
-      <dl className="flex flex-col gap-1.5 border-t border-production-200 pt-3 text-caption">
-        {totals.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-2">
-            <dt className="font-normal text-ink">{k}</dt>
-            <dd className="tabular font-normal text-ink">{formatNumber(v)}</dd>
-          </div>
-        ))}
-        <div className={cn('flex justify-between gap-2 font-semibold', footerTone === 'ok' ? 'text-success' : 'text-production-700')}>
-          <dt>{footer[0]}</dt>
-          <dd className="tabular">{formatNumber(footer[1])}</dd>
-        </div>
-      </dl>
+        </dl>
+      </div>
     </li>
   );
 };

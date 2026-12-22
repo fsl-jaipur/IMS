@@ -74,7 +74,7 @@ export const ProductList = ({ products, loading, selected, onSelect, note }: Pro
       ) : visible.length === 0 ? (
         <p className="p-4 text-caption text-ink-muted">{t('No products match')}</p>
       ) : (
-        <ul aria-label={t('Products')} className="max-h-[60vh] overflow-y-auto p-2 lg:max-h-[70vh]">
+        <ul aria-label={t('Products')} className="max-h-[216px] overflow-y-auto p-2 sm:max-h-[60vh] lg:max-h-[70vh]">
           {visible.map((p) => (
             <li key={p.productCode} className="relative">
               {/* The photo sits over the button, not inside it: a click on it enlarges the photo. */}

@@ -15,11 +15,9 @@ import { useLiveUpdates } from '@/hooks/use-live-updates';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { PRODUCT_EDIT_ROLES } from '@/lib/constants';
-import { FABRIC_STATUSES, fabricRows, type FabricStatus } from '@/lib/fabric';
-import { formatMeters, formatNumber } from '@/lib/format';
+import { FABRIC_STATUSES, rawMaterialRows, type FabricStatus } from '@/lib/fabric';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
-import { ProductDetailsDrawer } from '../../products/_components/product-details-drawer';
 import { RawMaterialTable } from './raw-material-table';
 import { ReceiveFabricDrawer } from './receive-fabric-drawer';
 import { SendToCuttingDrawer } from './send-to-cutting-drawer';
@@ -33,17 +31,16 @@ export const RawMaterialView = () => {
   const role = useAuthStore((s) => s.user?.role);
   const canReceive = !!role && PRODUCT_EDIT_ROLES.includes(role);
 
-  const { data, error, loading, reload } = useApiData(() => api.overview(), []);
+  const { data, error, loading, reload } = useApiData(() => api.rawMaterialOverview(), []);
   const live = useLiveUpdates(useCallback(() => void reload(), [reload]));
 
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('All');
   const [receive, setReceive] = useState<{ open: boolean; code: string; key: number }>({ open: false, code: '', key: 0 });
   const [sending, setSending] = useState<{ open: boolean; code: string; key: number }>({ open: false, code: '', key: 0 });
-  const [viewing, setViewing] = useState<string | null>(null);
   const [highlightCode, flash] = useHighlight();
 
-  const rows = useMemo(() => (data ? fabricRows(data.products, data.bundles) : []), [data]);
+  const rows = useMemo(() => (data ? rawMaterialRows(data) : []), [data]);
   const counts = useMemo(() => {
     const c = { All: rows.length } as Record<Filter, number>;
     for (const s of FABRIC_STATUSES) c[s] = rows.filter((r) => r.status === s).length;
@@ -89,15 +86,16 @@ export const RawMaterialView = () => {
   return (
     <>
       {/* Inside the Departments page: no page title of its own, just the summary and actions. */}
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-        <p className="inline-flex flex-wrap items-center gap-2 text-body text-ink-muted">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3 sm:mb-4 sm:gap-4">
+        <p className="inline-flex flex-wrap items-center gap-2 text-label text-ink-muted sm:text-body">
           {rows.length > 0 && counts['Not received'] === 0
             ? t('Every product has raw material')
             : tn(t, counts['Not received'] ?? 0, '{n} product waiting for raw material', '{n} products waiting for raw material')}
           {data && <Badge tone={live ? 'ok' : 'muted'}>{live ? t('Live') : t('Not live')}</Badge>}
         </p>
-        <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+        {/* Phones: search takes the row, with a short Receive button beside it. */}
+        <div className="flex w-full items-center gap-2 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
               <Search
                 aria-hidden
                 size={16}
@@ -108,15 +106,16 @@ export const RawMaterialView = () => {
                 type="search"
                 aria-label={t('Search products by Product ID')}
                 placeholder={t('Search Product ID')}
-                className="w-64 max-w-full pl-9"
+                className="w-full pl-9 sm:w-64"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
             {canReceive && (
-              <Button variant="primary" onClick={() => openReceive()} disabled={rows.length === 0}>
+              <Button variant="primary" className="shrink-0" onClick={() => openReceive()} disabled={rows.length === 0}>
                 <PackagePlus aria-hidden size={16} strokeWidth={1.8} />
-                {t('Receive raw material')}
+                <span className="sm:hidden">{t('Receive')}</span>
+                <span className="hidden sm:inline">{t('Receive raw material')}</span>
               </Button>
             )}
         </div>
@@ -139,7 +138,11 @@ export const RawMaterialView = () => {
       ) : (
         <>
 
-          <div role="group" aria-label={t('Filter by status')} className="mb-4 flex flex-wrap gap-2">
+          <div
+            role="group"
+            aria-label={t('Filter by status')}
+            className="scrollbar-none -mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:mb-4 sm:flex-wrap sm:gap-2 sm:overflow-visible sm:px-0"
+          >
             {(['All', ...FABRIC_STATUSES] as Filter[]).map((f) => (
               <Chip
                 key={f}
@@ -160,7 +163,6 @@ export const RawMaterialView = () => {
                 highlightCode={highlightCode}
                 onReceive={openReceive}
                 onSendToCutting={openSend}
-                onView={setViewing}
               />
             ) : rows.length === 0 ? (
               <EmptyState
@@ -221,14 +223,6 @@ export const RawMaterialView = () => {
           onSaved={handleSent}
         />
       )}
-
-      <ProductDetailsDrawer
-        open={viewing !== null}
-        productCode={viewing}
-        canEdit={canReceive}
-        onClose={() => setViewing(null)}
-        onImageChanged={() => void reload()}
-      />
     </>
   );
 };

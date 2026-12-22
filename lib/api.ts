@@ -6,7 +6,10 @@ import type {
   Assignment,
   AuthUser,
   Bundle,
+  CuttingFabricBalance,
   CuttingPart,
+  CuttingReceipt,
+  CuttingReceiveEntry,
   CuttingRequest,
   CuttingTransfer,
   CuttingTransferEntry,
@@ -21,6 +24,7 @@ import type {
   ProductListStatus,
   ProductSummary,
   QtyEntry,
+  RawMaterialRow,
   ReceiveBundle,
   Rejection,
   RejectEntry,
@@ -61,6 +65,17 @@ type Body = Record<string, unknown> | FormData;
 
 /** SQL Server BIGINT ids arrive as strings; the app compares them as numbers. */
 const normalizeUser = (u: User): User => ({ ...u, userId: Number(u.userId) });
+const normalizeFabricCell = (f: RawMaterialRow['top'] | undefined): RawMaterialRow['top'] => ({
+  state: f?.state ?? 'NOT_IN_PRODUCT',
+  quantity: Number(f?.quantity) || 0,
+  unit: f?.unit ?? 'METERS',
+});
+const normalizeRawRow = (r: RawMaterialRow): RawMaterialRow => ({
+  ...r,
+  top: normalizeFabricCell(r.top),
+  bottom: normalizeFabricCell(r.bottom),
+  dupatta: normalizeFabricCell(r.dupatta),
+});
 const normalizeSize = (s: SizeRow): SizeRow => ({
   ...s,
   sizeId: Number(s.sizeId),
@@ -197,6 +212,39 @@ export const api = {
   /** Give raw material to Cutting: one line per component, in the bundle's unit, up to what is available. */
   sendToCutting: (productCode: string, transfers: CuttingTransferEntry[], requestKey: string) =>
     post<unknown>(`/products/${enc(productCode)}/send-to-cutting`, { transfers }, { 'Idempotency-Key': requestKey }),
+  /**
+   * Raw material per product (Top, Bottom, Dupatta and a status). The backend pages it;
+   * every page is fetched so the screen can filter and count.
+   */
+  rawMaterialOverview: async (search?: string) => {
+    const query = (page: number) =>
+      `/products/raw-materials?page=${page}&pageSize=${PRODUCTS_PAGE_SIZE}${search ? `&search=${enc(search)}` : ''}`;
+    type Page = { total?: number; products?: RawMaterialRow[]; rows?: RawMaterialRow[]; items?: RawMaterialRow[] };
+    const rowsOf = (p: Page) => p.products ?? p.rows ?? p.items ?? [];
+    const first = await get<Page>(query(1));
+    const pages = Math.ceil(Number(first.total ?? 0) / PRODUCTS_PAGE_SIZE);
+    if (pages <= 1) return rowsOf(first).map(normalizeRawRow);
+    const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get<Page>(query(i + 2))));
+    return [first, ...rest].flatMap(rowsOf).map(normalizeRawRow);
+  },
+  /** Fabric Cutting has accepted: per fabric sent / received / not yet received, and every receipt. */
+  cuttingReceipts: async (productCode: string) => {
+    const r = await get<{ fabric?: CuttingFabricBalance[]; receipts?: CuttingReceipt[] }>(
+      `/products/${enc(productCode)}/cutting/receive`,
+    );
+    return {
+      fabric: (r.fabric ?? []).map((f) => ({
+        ...f,
+        sent: Number(f.sent) || 0,
+        received: Number(f.received) || 0,
+        notYetReceived: Number(f.notYetReceived) || 0,
+      })),
+      receipts: (r.receipts ?? []).map((x) => ({ ...x, id: Number(x.id), quantity: Number(x.quantity) || 0 })),
+    };
+  },
+  /** Cutting accepts fabric the store sent (Cutting manager / Admin). Refused above what was sent. */
+  receiveAtCutting: (productCode: string, entries: CuttingReceiveEntry[], requestKey: string) =>
+    post<unknown>(`/products/${enc(productCode)}/cutting/receive`, { entries }, { 'Idempotency-Key': requestKey }),
   /** Everything sent to Cutting for a product, newest first. */
   listCuttingTransfers: async (productCode: string) => {
     const r = await get<{ transfers: CuttingTransfer[] }>(`/products/${enc(productCode)}/cutting-transfers`);

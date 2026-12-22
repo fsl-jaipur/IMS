@@ -8,10 +8,11 @@ import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, Select, describedBy } from '@/components/ui/field';
 import { IconButton } from '@/components/ui/icon-button';
 import { api, errorMessage } from '@/lib/api';
-import { PARTS } from '@/lib/constants';
+import { FABRICS, LINING_OF, PARTS } from '@/lib/constants';
 import {
   cuttingFieldOrder,
   emptyCuttingForm,
+  metersInputId,
   partInputId,
   validateCutting,
   type CuttingFormErrors,
@@ -21,18 +22,20 @@ import {
 import { bundleSent, bundleUnit } from '@/lib/fabric';
 import { formatMeters, formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import type { Bundle, Item, Part } from '@/lib/types';
+import type { Bundle, Fabric, Item, Part } from '@/lib/types';
 import { newRequestKey, tm } from './msg';
 
 interface RecordCuttingDrawerProps {
   open: boolean;
   productCode: string;
-  /** Bundles the store has sent to Cutting; a component without one can't be cut yet. */
-  bundles: Partial<Record<Item, Bundle>>;
+  /** Bundles the store has sent to Cutting (lining fabric included); a component without one can't be cut yet. */
+  bundles: Partial<Record<Fabric, Bundle>>;
   /** The product's own components. */
   items: Item[];
   /** The parts this style cuts (lining only when the style has lining). */
   parts: Part[];
+  /** Fabrics sent to Cutting but not received there yet: they can't be cut until Cutting receives them. */
+  notReceived?: Fabric[];
   onClose: () => void;
   onSaved: (pieces: { cut: number; rejected: number }) => void;
 }
@@ -41,7 +44,7 @@ let nextRejectId = 1;
 const newReject = (): RejectPartLine => ({ id: nextRejectId++, part: '', qty: '', reason: '' });
 
 /** Record one cutting session: good pieces per part (no size), fabric used, and rejected pieces with reasons. */
-export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, onClose, onSaved }: RecordCuttingDrawerProps) => {
+export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, notReceived = [], onClose, onSaved }: RecordCuttingDrawerProps) => {
   const t = useT();
   const [values, setValues] = useState<CuttingFormValues>(emptyCuttingForm);
   const [errors, setErrors] = useState<CuttingFormErrors>({});
@@ -57,7 +60,7 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, 
     if (submitted) setErrors(validateCutting(next, bundles, parts).errors ?? {});
   };
   const setCut = (part: Part, v: string) => change({ ...values, cut: { ...values.cut, [part]: v.trim() } });
-  const setMeters = (item: Item, v: string) => change({ ...values, meters: { ...values.meters, [item]: v.replace(',', '.').trim() } });
+  const setMeters = (item: Fabric, v: string) => change({ ...values, meters: { ...values.meters, [item]: v.replace(',', '.').trim() } });
   const setReject = (id: number, patch: Partial<RejectPartLine>) =>
     change({ ...values, rejects: values.rejects.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
 
@@ -127,8 +130,12 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, 
           const bundle = bundles[item];
           const unit = bundle ? bundleUnit(bundle) : 'METERS';
           const itemError = tm(t, errors.items?.[item]);
-          const metersError = tm(t, errors.meters?.[item]);
           const own = partsOf(item);
+          // Fabric used: the component's own bundle, then its lining fabric (cut with the same set).
+          const lining = FABRICS.find((f) => LINING_OF[f] === item);
+          const meterBundles = ([item, lining].filter(Boolean) as Fabric[]).filter(
+            (f) => bundles[f] && bundleUnit(bundles[f]!) === 'METERS',
+          );
           return (
             <fieldset key={item} className="rounded-lg border border-border p-4" aria-describedby={itemError ? `item-${item}-error` : undefined}>
               <legend className="flex flex-wrap items-center gap-2 px-1 text-heading text-ink">
@@ -140,7 +147,9 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, 
                       : t('{q} sent to Cutting', { q: formatQuantity(bundleSent(bundle), unit) })}
                   </Badge>
                 ) : (
-                  <Badge tone="muted">{t('Not sent to Cutting')}</Badge>
+                  <Badge tone={notReceived.includes(item) ? 'warn' : 'muted'}>
+                    {notReceived.includes(item) ? t('Not received yet') : t('Not sent to Cutting')}
+                  </Badge>
                 )}
               </legend>
               {itemError && (
@@ -149,7 +158,11 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, 
                 </p>
               )}
               {!bundle ? (
-                <p className="text-caption text-ink-muted">{t('This item can be cut once the Raw material department sends it to Cutting.')}</p>
+                <p className="text-caption text-ink-muted">
+                  {notReceived.includes(item)
+                    ? t('This item can be cut once Cutting receives it. Use Receive material first.')
+                    : t('This item can be cut once the Raw material department sends it to Cutting.')}
+                </p>
               ) : (
                 <>
                   <p className="mb-1.5 text-label text-ink">{t('Good pieces cut')}</p>
@@ -187,22 +200,35 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, 
                     <p className="mt-2 text-caption text-ink-muted">{t('A complete {item} needs one of each part.', { item: t(item) })}</p>
                   )}
                   {/* Meters used only make sense for material counted in meters. */}
-                  {unit === 'METERS' && (
-                  <div className="mt-3">
-                    <Field id={`meters-${item}`} label={t('Fabric used (m)')} optional help={t('Taken off this bundle.')} error={metersError}>
-                      <Input
-                        id={`meters-${item}`}
-                        inputMode="decimal"
-                        autoComplete="off"
-                        placeholder="0"
-                        value={values.meters[item]}
-                        invalid={Boolean(metersError)}
-                        aria-describedby={describedBy(`meters-${item}`, true, metersError)}
-                        className="tabular w-40"
-                        onChange={(e) => setMeters(item, e.target.value)}
-                      />
-                    </Field>
-                  </div>
+                  {meterBundles.length > 0 && (
+                    <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      {meterBundles.map((f) => {
+                        const id = metersInputId(f);
+                        const metersError = tm(t, errors.meters?.[f]);
+                        return (
+                          <Field
+                            key={f}
+                            id={id}
+                            label={LINING_OF[f] ? t('Lining fabric used (m)') : t('Fabric used (m)')}
+                            optional
+                            help={t('Taken off the {fabric} bundle.', { fabric: t(f) })}
+                            error={metersError}
+                          >
+                            <Input
+                              id={id}
+                              inputMode="decimal"
+                              autoComplete="off"
+                              placeholder="0"
+                              value={values.meters[f] ?? ''}
+                              invalid={Boolean(metersError)}
+                              aria-describedby={describedBy(id, true, metersError)}
+                              className="tabular w-40"
+                              onChange={(e) => setMeters(f, e.target.value)}
+                            />
+                          </Field>
+                        );
+                      })}
+                    </div>
                   )}
                 </>
               )}
