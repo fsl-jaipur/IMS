@@ -6,10 +6,10 @@ import { Button } from '@/components/ui/button';
 import { Checkbox, FieldGroup, Input } from '@/components/ui/field';
 import { errorMessage } from '@/lib/api';
 import { checkSizeName } from '@/lib/sizes';
-import { Spinner } from '@/components/ui/spinner';
 import { ITEMS } from '@/lib/constants';
 import { useT } from '@/lib/i18n';
 import type { Item, Size } from '@/lib/types';
+import { Loader } from '@/components/ui/loader';
 
 export interface ComponentsValue {
   items: Item[];
@@ -150,7 +150,7 @@ export const SizesField = ({
         </div>
       ) : options === null ? (
         <p className="flex items-center gap-2 text-label text-ink-muted">
-          <Spinner />
+          <Loader variant="inline" />
           {t('Loading sizes…')}
         </p>
       ) : options.length === 0 ? (

@@ -4,8 +4,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { useApiData } from '@/hooks/use-api-data';
 import { useLiveUpdates } from '@/hooks/use-live-updates';
 import { api } from '@/lib/api';
-import { useT } from '@/lib/i18n';
-import { buildAlerts } from '@/lib/logic';
 import type { Overview } from '@/lib/types';
 
 /**
@@ -15,7 +13,6 @@ import type { Overview } from '@/lib/types';
  */
 export const useDashboardData = () => {
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
-  const t = useT();
 
   const all = useApiData(() => api.overview(), []);
   const one = useApiData<Overview | null>(
@@ -23,9 +20,9 @@ export const useDashboardData = () => {
     [selectedCode],
   );
 
-  const reloadAll = useCallback(() => {
-    void all.reload();
-    if (selectedCode) void one.reload();
+  /** Resolves when both answers are in, so a button can show it is busy. */
+  const reloadAll = useCallback(async () => {
+    await Promise.all([all.reload(), selectedCode ? one.reload() : Promise.resolve()]);
   }, [all, one, selectedCode]);
   const live = useLiveUpdates(reloadAll);
 
@@ -34,11 +31,10 @@ export const useDashboardData = () => {
   const derived = useMemo(() => {
     if (!focus) return null;
     return {
-      alerts: buildAlerts(focus, t),
       inTransitPieces: focus.inTransit.reduce((sum, t) => sum + t.pieces, 0),
       selected: selectedCode ? (all.data?.products.find((p) => p.productCode === selectedCode) ?? null) : null,
     };
-  }, [focus, selectedCode, all.data, t]);
+  }, [focus, selectedCode, all.data]);
 
   return {
     all: all.data,

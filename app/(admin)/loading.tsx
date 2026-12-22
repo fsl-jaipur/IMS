@@ -1,5 +1,5 @@
-import { PageSkeleton } from '@/components/admin/page-skeleton';
+import { Loader } from '@/components/ui/loader';
 
 export default function Loading() {
-  return <PageSkeleton />;
+  return <Loader variant="page" />;
 }

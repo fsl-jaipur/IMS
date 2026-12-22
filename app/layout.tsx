@@ -22,7 +22,7 @@ const devanagari = localFont({
 });
 
 export const metadata: Metadata = {
-  title: { default: 'Kurta IMS', template: '%s · Kurta IMS' },
+  title: { default: 'Label Chunariya IMS', template: '%s · Label Chunariya IMS' },
   description: 'Inventory and production admin for a kurta and kurti factory.',
 };
 

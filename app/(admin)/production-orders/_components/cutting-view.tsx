@@ -17,18 +17,19 @@ import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
 import { DASHBOARD_ROLES, ITEMS } from '@/lib/constants';
 import { correctionPath, historyCorrection } from '@/lib/corrections';
-import { bundlesAtCutting, cuttingSummary, pairedLiningOf, partsFor, PAIRED_LINING } from '@/lib/cutting';
+import { bundlesAtCutting, cuttingSummary, partsFor } from '@/lib/cutting';
 import { bundleSent, bundleUnit } from '@/lib/fabric';
 import { formatDateTime, formatMeters, formatNumber, formatQuantity, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
+import { canSeeHistory } from '@/lib/logic';
 import { productItems } from '@/lib/products';
 import type { HistoryEntry, Part } from '@/lib/types';
 import { ProductList, useSelectedProduct } from './product-list';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { RecordCuttingDrawer } from './record-cutting-drawer';
 import { SendPiecesDrawer } from './send-pieces-drawer';
-import { LoadingBlock } from '@/components/ui/spinner';
+import { Loader } from '@/components/ui/loader';
 
 const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', SEND_TO_CUTTING: 'Material from store' };
 const NO_LINING = { topHasLining: false, bottomHasLining: false };
@@ -38,13 +39,14 @@ export const CuttingView = () => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = role === 'ADMIN' || role === 'CUTTING_MANAGER';
+  const showLog = canSeeHistory(role);
 
   const products = useApiData(() => api.listProducts(), []);
   const [code, choose] = useSelectedProduct(products.data?.products);
 
   const detail = useApiData(
-    async () => (code ? Promise.all([api.getProduct(code), api.history(code, 100)]) : null),
-    [code],
+    async () => (code ? Promise.all([api.getProduct(code), showLog ? api.history(code, 100) : Promise.resolve([] as HistoryEntry[])]) : null),
+    [code, showLog],
   );
   const reloadAll = useCallback(() => {
     void detail.reload();
@@ -83,11 +85,8 @@ export const CuttingView = () => {
   const activeItems = summary?.items.filter((i) => i.parts.some((p) => p.cut || p.rejected) || i.sent) ?? [];
   const readyItems = summary?.items.filter((i) => i.ready > 0) ?? [];
   const parts = partsFor(lining, undefined, items);
-  /** "Bottom with lining" when its lining is cut with it (one box, one row). */
-  const partLabel = (p: Part) => (pairedLiningOf(p, parts) ? t('{part} with lining', { part: t(p) }) : t(p));
-  const isPairedLining = (p: Part | null | undefined) => !!p && !!PAIRED_LINING[p] && parts.includes(PAIRED_LINING[p]!);
-  /** Log without the lining half of "Bottom with lining" (it always matches its Bottom). */
-  const shownHistory = history.filter((h) => !isPairedLining(h.part));
+  const partLabel = (p: Part) => t(p);
+  const shownHistory = history;
 
   /** Correction of a cutting log entry: pieces (cut, rejected, sets sent) or fabric meters. */
   const editFor = (h: HistoryEntry): EditTarget | null => {
@@ -96,9 +95,6 @@ export const CuttingView = () => {
     const code = current[0].product.productCode;
     const fabricOnly = h.qty == null && h.meters != null;
     if (h.qty == null && !fabricOnly) return null;
-    // The lining entry recorded together with this Bottom entry gets the same correction.
-    const lining = h.part ? pairedLiningOf(h.part, parts) : null;
-    const twin = lining ? history.find((x) => x.part === lining && x.action === h.action && x.at === h.at) : undefined;
     return {
       path: correctionPath(kind, code, h.id, 'cutting'),
       summary: `${t(ACTION_LABEL[h.action] ?? h.action)} · ${h.part ? partLabel(h.part) : h.item ? t(h.item) : ''} · ${formatDateTime(h.at)}`,
@@ -107,7 +103,6 @@ export const CuttingView = () => {
       valueKey: fabricOnly ? 'meters' : 'qty',
       current: fabricOnly ? h.meters! : h.qty!,
       ...(h.action === 'REJECT' ? { reason: h.reason } : {}),
-      ...(twin ? { alsoPaths: [correctionPath(kind, code, twin.id, 'cutting')] } : {}),
     };
   };
   const hasFabric = items.some((i) => bundles[i]);
@@ -159,7 +154,7 @@ export const CuttingView = () => {
           ) : (
             <div aria-busy="true" aria-label={t('Loading')} className="relative h-96 rounded-lg bg-surface-100">
               <div className="absolute inset-0 animate-pulse rounded-lg bg-surface-100" />
-              <LoadingBlock label={t('Loading')} className="relative h-full" />
+              <Loader className="relative h-full" />
             </div>
           )
         ) : (
@@ -284,7 +279,7 @@ export const CuttingView = () => {
                           </tr>
                         </THead>
                         <TBody>
-                          {i.parts.filter((p) => !isPairedLining(p.part)).map((p) => (
+                          {i.parts.map((p) => (
                             <TR key={p.part}>
                               <TD>
                                 {partLabel(p.part)}
@@ -318,6 +313,7 @@ export const CuttingView = () => {
               )}
             </Card>
 
+            {showLog && (
             <Card>
               <CardHeader title={t('Recent cutting entries')} subtitle={t('Latest first')} />
               {history.length === 0 ? (
@@ -367,6 +363,7 @@ export const CuttingView = () => {
                 </ul>
               )}
             </Card>
+            )}
 
             {canEdit && (
               <>

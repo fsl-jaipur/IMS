@@ -3,7 +3,6 @@
 import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { IconButton } from '@/components/ui/icon-button';
-import { LoadingBlock } from '@/components/ui/spinner';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useApiData } from '@/hooks/use-api-data';
 import { api } from '@/lib/api';
@@ -13,6 +12,7 @@ import { t as tNow, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import type { CuttingTransfer } from '@/lib/types';
 import { EditEntryDrawer, type EditTarget } from '../../production-orders/_components/edit-entry-drawer';
+import { Loader } from '@/components/ui/loader';
 
 interface CuttingTransfersProps {
   productCode: string;
@@ -51,7 +51,7 @@ export const CuttingTransfers = ({ productCode, reloadKey = 0, headingId, canEdi
         {t('Sent to Cutting')}
       </h3>
       {loading && !data ? (
-        <LoadingBlock label={t('Loading')} className="mt-2 h-20 rounded-md bg-surface-100" />
+        <Loader className="mt-2 h-20 rounded-md bg-surface-100" />
       ) : error ? (
         <p role="alert" className="mt-2 rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
           {error}

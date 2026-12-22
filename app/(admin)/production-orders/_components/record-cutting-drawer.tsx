@@ -12,8 +12,6 @@ import { PARTS } from '@/lib/constants';
 import {
   cuttingFieldOrder,
   emptyCuttingForm,
-  inputParts,
-  pairedLiningOf,
   partInputId,
   validateCutting,
   type CuttingFormErrors,
@@ -95,12 +93,11 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, 
     }
   };
 
-  // One box per input part: Bottom and its lining share one box ("Bottom with lining").
-  const boxes = inputParts(parts);
+  // One box per part: a lining is its own entry.
+  const boxes = parts;
   const partsOf = (item: Item) => PARTS.filter((p) => p.item === item && boxes.includes(p.part)).map((p) => p.part);
   const cuttable = boxes.filter((p) => bundles[PARTS.find((x) => x.part === p)!.item]);
-  /** "Bottom with lining" when its lining is cut with it, else the part's name. */
-  const partLabel = (p: Part) => (pairedLiningOf(p, parts) ? t('{part} with lining', { part: t(p) }) : t(p));
+  const partLabel = (p: Part) => t(p);
 
   return (
     <Drawer

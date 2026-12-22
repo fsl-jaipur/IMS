@@ -23,6 +23,7 @@ import { t as tNow, tn, useT } from '@/lib/i18n';
 import { useSizes } from '@/lib/sizes-store';
 import { toast } from '@/lib/toast-store';
 import type { Assignment, HistoryEntry, Role, StageCode } from '@/lib/types';
+import { canSeeHistory } from '@/lib/logic';
 import { AssignDrawer } from './assign-drawer';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { ProductList, useSelectedProduct } from './product-list';
@@ -58,6 +59,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = role === 'ADMIN' || role === MANAGER[config.code];
+  const showLog = canSeeHistory(role);
   const W = WORDS[config.code];
   const name = STAGE_NAME(config.code);
   const prevName = STAGE_NAME(config.prev);
@@ -72,11 +74,11 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
       code
         ? Promise.all([
             api.getProduct(code),
-            api.history(code, 200),
+            showLog ? api.history(code, 200) : Promise.resolve([] as HistoryEntry[]),
             config.usesWorkers ? api.listAssignments(code, config.path) : Promise.resolve([] as Assignment[]),
           ])
         : null,
-    [code, config.code],
+    [code, config.code, showLog],
   );
   const reloadAll = useCallback(() => {
     void detail.reload();
@@ -480,7 +482,8 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
               )}
             </Card>
 
-            {/* Log */}
+            {/* Log (Admin only) */}
+            {showLog && (
             <Card>
               <CardHeader title={t('Recent {dept} entries', { dept: t(name) })} subtitle={t('Latest first')} />
               {history.length === 0 ? (
@@ -530,6 +533,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                 </ul>
               )}
             </Card>
+            )}
 
             {/* Forms */}
             {canEdit && (

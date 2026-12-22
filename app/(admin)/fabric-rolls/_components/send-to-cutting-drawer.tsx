@@ -5,7 +5,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, describedBy } from '@/components/ui/field';
-import { LoadingBlock } from '@/components/ui/spinner';
 import { useApiData } from '@/hooks/use-api-data';
 import { api, errorMessage } from '@/lib/api';
 import { ITEMS } from '@/lib/constants';
@@ -16,6 +15,7 @@ import { productItems } from '@/lib/products';
 import type { Item, Unit } from '@/lib/types';
 import { CuttingTransfers } from './cutting-transfers';
 import { newRequestKey } from './receive-fabric-drawer';
+import { Loader } from '@/components/ui/loader';
 
 interface SendToCuttingDrawerProps {
   open: boolean;
@@ -90,7 +90,7 @@ export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: Sen
       }
     >
       {loading ? (
-        <LoadingBlock label={t('Loading')} className="h-40 rounded-md bg-surface-100" />
+        <Loader className="h-40 rounded-md bg-surface-100" />
       ) : error || !data ? (
         <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
           {error ?? t('Product not found.')}

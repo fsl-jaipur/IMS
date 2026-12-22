@@ -41,21 +41,6 @@ export const partNeeded = (part: Part, lining: Lining): boolean => {
 export const partsFor = (lining: Lining, item?: Item, components: Item[] = ITEMS): Part[] =>
   PARTS.filter((p) => (!item || p.item === item) && components.includes(p.item) && partNeeded(p.part, lining)).map((p) => p.part);
 
-/**
- * Lining cut together with its main part, entered as one box ("Bottom with lining").
- * The backend still records both parts, so the same numbers are sent for the lining.
- * Top lining stays its own box: a Top has several parts cut separately.
- */
-export const PAIRED_LINING: Partial<Record<Part, Part>> = { 'Bottom lining': 'Bottom' };
-
-/** The parts the form asks for: a paired lining is left out when its main part is cut too. */
-export const inputParts = (parts: Part[]): Part[] =>
-  parts.filter((p) => !(PAIRED_LINING[p] && parts.includes(PAIRED_LINING[p]!)));
-
-/** The lining entered together with this part, if any (Bottom → Bottom lining). */
-export const pairedLiningOf = (part: Part, parts: Part[]): Part | null =>
-  (Object.keys(PAIRED_LINING) as Part[]).find((l) => PAIRED_LINING[l] === part && parts.includes(l)) ?? null;
-
 /* ---------------- numbers on screen ---------------- */
 
 export interface PartLine {
@@ -199,9 +184,9 @@ export const validateCutting = (
     errors[group] = { ...(errors[group] as object), [key]: m } as CuttingFormErrors[K];
   };
 
-  // Good pieces per part (a paired lining has no box of its own).
+  // Good pieces per part (each lining is its own entry).
   const lines = new Map<Part, { part: Part; cutQty: number; rejectedQty: number; reason?: string }>();
-  for (const part of inputParts(parts)) {
+  for (const part of parts) {
     const raw = (v.cut[part] ?? '').trim();
     if (!raw) continue;
     if (!WHOLE.test(raw)) set('cut', part, msg('Use whole pieces (0 or more)'));
@@ -216,7 +201,7 @@ export const validateCutting = (
     if (!r.part && !r.qty.trim() && !r.reason.trim()) continue;
     const e: Partial<Record<RejectField, Msg>> = {};
     if (!r.part) e.part = msg('Choose the part');
-    else if (!inputParts(parts).includes(r.part)) e.part = msg('This style does not cut this part');
+    else if (!parts.includes(r.part)) e.part = msg('This style does not cut this part');
     const qty = r.qty.trim();
     if (!qty) e.qty = msg('Enter the rejected pieces');
     else if (!WHOLE.test(qty) || Number(qty) <= 0) e.qty = msg('Use whole pieces, more than 0');
@@ -236,12 +221,6 @@ export const validateCutting = (
     lines.set(part, { ...line, rejectedQty: Number(qty), reason: r.reason.trim() });
   }
   if (Object.keys(rejectErrors).length) errors.rejects = rejectErrors;
-
-  // "Bottom with lining": the lining gets the same cut and rejected numbers as the Bottom.
-  for (const [main, line] of [...lines]) {
-    const lining = pairedLiningOf(main, parts);
-    if (lining) lines.set(lining, { ...line, part: lining });
-  }
 
   // Fabric: must be received; meters used cannot be more than what is left.
   for (const item of ITEMS) {
@@ -278,7 +257,7 @@ export const validateCutting = (
 /** Screen order of the fields, for focusing the first mistake. */
 export const cuttingFieldOrder = (e: CuttingFormErrors, v: CuttingFormValues, parts: Part[]): string | null => {
   for (const item of ITEMS) {
-    const own = inputParts(parts).filter((p) => itemOf(p) === item);
+    const own = parts.filter((p) => itemOf(p) === item);
     for (const p of own) if (e.cut?.[p]) return partInputId(p);
     if (e.items?.[item] && own[0]) return partInputId(own[0]);
     if (e.meters?.[item]) return `meters-${item}`;

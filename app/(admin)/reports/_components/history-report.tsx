@@ -13,6 +13,7 @@ import { formatDateTime, formatMeters, formatNumber } from '@/lib/format';
 import { tn, useT } from '@/lib/i18n';
 import { byDepartment, departmentCounts, historyAction, searchHistory, type DeptFilter } from '@/lib/reports';
 import { DepartmentChips, ProductSelect } from './report-filters';
+import { Loader } from '@/components/ui/loader';
 
 /** The most entries the backend returns for one product. */
 const HISTORY_LIMIT = 1000;
@@ -131,7 +132,7 @@ export const HistoryReport = ({
         </Card>
       ) : loading && !data ? (
         <Card>
-          <p className="px-6 py-14 text-center text-body text-ink-muted">{t('Loading…')}</p>
+          <Loader className="py-14" />
         </Card>
       ) : error && !data ? (
         <Card>

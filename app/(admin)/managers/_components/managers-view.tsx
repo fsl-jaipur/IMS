@@ -3,7 +3,6 @@
 import { CloudOff, Plus, RefreshCw, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { PageHeader } from '@/components/admin/page-header';
-import { PageSkeleton } from '@/components/admin/page-skeleton';
 import { RequireRole } from '@/components/admin/require-role';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -19,6 +18,7 @@ import type { User } from '@/lib/types';
 import { ManagerDrawer } from './manager-drawer';
 import { ManagerStats } from './manager-stats';
 import { ManagersTable, removeButtonId } from './managers-table';
+import { Loader } from '@/components/ui/loader';
 
 const ADD_BUTTON_ID = 'add-manager';
 
@@ -112,7 +112,7 @@ const Managers = () => {
     }
   };
 
-  if (loading && !data) return <PageSkeleton />;
+  if (loading && !data) return <Loader variant="page" />;
 
   const activeCount = managers.filter((m) => m.isActive).length;
 

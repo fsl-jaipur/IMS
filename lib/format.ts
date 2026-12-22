@@ -35,6 +35,10 @@ export const formatShortDate = (iso: string): string =>
 export const formatDateTime = (iso: string): string =>
   new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 
+/** "14:05" in the chosen language. */
+export const formatTime = (iso: string): string =>
+  new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', hour12: false });
+
 /** "Wednesday, 16 December 2026". */
 export const formatLongDate = (date: Date): string =>
   date.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });

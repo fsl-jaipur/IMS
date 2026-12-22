@@ -1,4 +1,4 @@
-# Kurta IMS
+# Label Chunariya IMS
 
 Admin panel for a kurta and kurti factory, connected to the **EMS backend**
 (Node.js + Express + Azure SQL). Products move through

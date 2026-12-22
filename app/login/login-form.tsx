@@ -73,9 +73,9 @@ export const LoginForm = () => {
       <div className="w-full max-w-sm">
         <div className="mb-6 flex items-center gap-2.5">
           <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-sm bg-brand text-label text-white">
-            K
+            L
           </span>
-          <span className="text-title text-ink">Kurta IMS</span>
+          <span className="text-title text-ink">Label Chunariya IMS</span>
         </div>
 
         <div className="rounded-lg border border-border bg-surface-0 p-6 shadow-card">

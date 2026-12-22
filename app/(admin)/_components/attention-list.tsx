@@ -1,67 +1,60 @@
 'use client';
 
-// add new 
-
 import { CircleCheck } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardHeader } from '@/components/ui/card';
 import { cn } from '@/lib/cn';
+import type { Attention } from '@/lib/dashboard';
+import { formatNumber } from '@/lib/format';
 import { tn, useT } from '@/lib/i18n';
-import type { Alert } from '@/lib/types';
-
-const TAG: Record<Alert['tone'], string> = { bad: 'Rejected', warn: 'Check', fabric: 'Fabric' };
+import { Panel } from './panel';
 
 interface AttentionListProps {
-  alerts: Alert[];
+  items: Attention[];
   selectedCode: string | null;
   onSelect: (code: string | null) => void;
 }
 
-export const AttentionList = ({ alerts, selectedCode, onSelect }: AttentionListProps) => {
+/** Each item leads with the number it is about. Items about one style focus the page on it. */
+export const AttentionList = ({ items, selectedCode, onSelect }: AttentionListProps) => {
   const t = useT();
   return (
-  <Card>
-    <CardHeader title={t('Needs attention')} subtitle={tn(t, alerts.length, '{n} item', '{n} items')} />
-    {alerts.length === 0 ? (
-      <p className="flex items-center gap-2 px-4 pb-5 pt-3 text-body text-ink-muted sm:px-6">
-        <CircleCheck aria-hidden size={16} strokeWidth={1.8} className="text-success" />
-        {t('Nothing needs attention')}
-      </p>
-    ) : (
-      <ul className="mt-2 divide-y divide-border pb-2">
-        {alerts.map((a) => {
-          const code = a.productCode;
-          const body = (
-            <>
-              <Badge tone={a.tone}>{t(TAG[a.tone])}</Badge>
-              <span className="mt-1.5 block text-label text-ink">{a.title}</span>
-              <span className="block text-caption font-normal text-ink-muted">
-                {a.detail}
+    <Panel title={t('Needs attention')} note={tn(t, items.length, '{n} item', '{n} items')}>
+      {items.length === 0 ? (
+        <p className="flex items-center gap-2 px-4 py-5 text-body text-ink-muted sm:px-6">
+          <CircleCheck aria-hidden size={16} strokeWidth={1.8} className="text-success" />
+          {t('Nothing needs attention')}
+        </p>
+      ) : (
+        <ul className="divide-y divide-border">
+          {items.map((a) => {
+            const body = (
+              <span className="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-3">
+                <span className="tabular text-title text-warning">{formatNumber(a.count)}</span>
+                <span className="min-w-0">
+                  <span className="block text-label text-ink">{a.title}</span>
+                  {a.detail && <span className="mt-0.5 block text-caption font-normal text-ink-muted">{a.detail}</span>}
+                </span>
               </span>
-            </>
-          );
-          return (
-            <li key={a.id}>
-              {code ? (
-                <button
-                  type="button"
-                  onClick={() => onSelect(selectedCode === code ? null : code)}
-                  aria-pressed={selectedCode === code}
-                  className={cn(
-                    'block w-full px-4 py-3 text-left transition-colors hover:bg-surface-50 sm:px-6',
-                    selectedCode === code && 'bg-fabric-50',
-                  )}
-                >
-                  {body}
-                </button>
-              ) : (
-                <div className="px-4 py-3 sm:px-6">{body}</div>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    )}
-  </Card>
+            );
+            const code = a.productCode;
+            return (
+              <li key={a.id}>
+                {code ? (
+                  <button
+                    type="button"
+                    onClick={() => onSelect(selectedCode === code ? null : code)}
+                    aria-pressed={selectedCode === code}
+                    className={cn('block w-full px-4 py-3.5 text-left transition-colors hover:bg-surface-50 sm:px-6', selectedCode === code && 'bg-fabric-50')}
+                  >
+                    {body}
+                  </button>
+                ) : (
+                  <div className="px-4 py-3.5 sm:px-6">{body}</div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
   );
 };

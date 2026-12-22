@@ -5,7 +5,6 @@ import {
   emptyCuttingForm,
   lineKey,
   bundlesAtCutting,
-  inputParts,
   partsFor,
   validateCutting,
   validateQtyLines,
@@ -97,18 +96,15 @@ describe('bundlesAtCutting', () => {
   });
 });
 
-describe('Bottom with lining', () => {
+describe('Bottom and Bottom lining', () => {
   const both = { topHasLining: false, bottomHasLining: true };
   const parts = partsFor(both);
 
-  it('asks for one box for Bottom and its lining', () => {
-    expect(inputParts(parts)).toEqual(['Front', 'Back', 'Sleeves', 'Bottom', 'Dupatta']);
-  });
-
-  it('sends the same cut and rejected numbers for the lining', () => {
+  it('sends Bottom and its lining as separate entries', () => {
     const r = validateCutting(
       form((f) => {
         f.cut.Bottom = '40';
+        f.cut['Bottom lining'] = '38';
         f.rejects = [{ id: 1, part: 'Bottom', qty: '2', reason: 'Torn' }];
       }),
       bundles,
@@ -116,7 +112,7 @@ describe('Bottom with lining', () => {
     );
     expect(r.body?.parts).toEqual([
       { part: 'Bottom', cutQty: 40, rejectedQty: 2, reason: 'Torn' },
-      { part: 'Bottom lining', cutQty: 40, rejectedQty: 2, reason: 'Torn' },
+      { part: 'Bottom lining', cutQty: 38, rejectedQty: 0 },
     ]);
   });
 });

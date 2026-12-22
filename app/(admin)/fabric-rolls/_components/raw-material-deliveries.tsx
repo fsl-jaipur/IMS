@@ -3,7 +3,6 @@
 import { Pencil } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { IconButton } from '@/components/ui/icon-button';
-import { LoadingBlock } from '@/components/ui/spinner';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useApiData } from '@/hooks/use-api-data';
 import { api } from '@/lib/api';
@@ -14,6 +13,7 @@ import { t as tNow, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import type { Bundle, HistoryEntry, Item, Unit } from '@/lib/types';
 import { EditEntryDrawer, type EditTarget } from '../../production-orders/_components/edit-entry-drawer';
+import { Loader } from '@/components/ui/loader';
 
 interface RawMaterialDeliveriesProps {
   productCode: string;
@@ -62,7 +62,7 @@ export const RawMaterialDeliveries = ({ productCode, bundles, headingId, canEdit
         {t('Deliveries')}
       </h3>
       {loading && !data ? (
-        <LoadingBlock label={t('Loading')} className="mt-2 h-20 rounded-md bg-surface-100" />
+        <Loader className="mt-2 h-20 rounded-md bg-surface-100" />
       ) : error ? (
         <p role="alert" className="mt-2 rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
           {error}

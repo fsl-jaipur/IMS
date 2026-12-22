@@ -81,6 +81,9 @@ export const buildAlerts = (
 
 export const canSeeDashboard = (role: Role | undefined): boolean => !!role && DASHBOARD_ROLES.includes(role);
 
+/** Product history (audit log, GET /production/:code/history): Admin only, as the backend allows. */
+export const canSeeHistory = (role: Role | undefined): boolean => role === 'ADMIN';
+
 /** Home page for a role: the dashboard for admins and account managers, products for everyone else. */
 /** First screen after login: the dashboard, a department manager's own department, else Products. */
 export const homeFor = (role: Role | undefined): string =>

@@ -24,6 +24,7 @@ import {
   type DeptFilter,
 } from '@/lib/reports';
 import { DepartmentChips, ProductSelect } from './report-filters';
+import { Loader } from '@/components/ui/loader';
 
 /** Rows drawn on screen; the CSV always has every row. */
 const MAX_ROWS = 300;
@@ -134,7 +135,7 @@ export const RejectionsReport = ({ codes, productCode, onProductChange }: Reject
 
       {rangeError ? null : loading && !data ? (
         <Card>
-          <p className="px-6 py-14 text-center text-body text-ink-muted">{t('Loading…')}</p>
+          <Loader className="py-14" />
         </Card>
       ) : error && !data ? (
         <Card>

@@ -10,8 +10,8 @@ import { hydrateAuth, useAuthStore } from '@/lib/auth-store';
 import { RELOGIN_FLAG_KEY, isKnownRole } from '@/lib/constants';
 import { hydrateLanguage, useLanguageStore, useT } from '@/lib/i18n';
 import { LanguageToggle } from './language-toggle';
-import { PageSkeleton } from './page-skeleton';
 import { Sidebar } from './sidebar';
+import { Loader } from '@/components/ui/loader';
 
 /**
  * Fixed sidebar from lg up; an off-canvas menu below. The language toggle sits in the top-right corner.
@@ -127,13 +127,13 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
             <IconButton label={t('Open menu')} onClick={() => setMenuOpen(true)} aria-expanded={menuOpen}>
               <Menu size={20} strokeWidth={1.8} />
             </IconButton>
-            <span className="text-heading text-ink">{t('Kurta IMS')}</span>
+            <span className="text-heading text-ink">{t('Label Chunariya IMS')}</span>
           </div>
           <div className="ml-auto">{ready && <LanguageToggle />}</div>
         </div>
 
         <main id="main" className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
-          {ready ? children : <PageSkeleton />}
+          {ready ? children : <Loader variant="page" />}
         </main>
       </div>
 

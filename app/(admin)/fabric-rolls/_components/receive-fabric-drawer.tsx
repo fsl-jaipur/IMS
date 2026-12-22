@@ -6,7 +6,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, Select, describedBy } from '@/components/ui/field';
-import { LoadingBlock } from '@/components/ui/spinner';
 import { useApiData } from '@/hooks/use-api-data';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -27,6 +26,7 @@ import { formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import { productItems } from '@/lib/products';
 import type { Bundle, Item, Unit } from '@/lib/types';
+import { Loader } from '@/components/ui/loader';
 
 interface ReceiveFabricDrawerProps {
   open: boolean;
@@ -198,7 +198,7 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
         </Field>
 
         {code && product.loading ? (
-          <LoadingBlock label={t('Loading')} className="h-40 rounded-md bg-surface-100" />
+          <Loader className="h-40 rounded-md bg-surface-100" />
         ) : code && product.error ? (
           <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
             {product.error}

@@ -26,6 +26,7 @@ const config: Config = {
         },
         production: {
           50: 'var(--production-50)',
+          200: 'var(--production-200)',
           500: 'var(--production-500)',
           700: 'var(--production-700)',
         },

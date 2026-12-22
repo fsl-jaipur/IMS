@@ -12,7 +12,7 @@ interface PageHeaderProps {
 
 export const PageHeader = ({ title, subtitle, actions }: PageHeaderProps) => {
   const t = useT();
-  const brand = t('Kurta IMS');
+  const brand = t('Label Chunariya IMS');
   // Browser tab title in the same language as the page.
   useEffect(() => {
     document.title = `${title} · ${brand}`;

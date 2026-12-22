@@ -8,6 +8,7 @@ import { ProductImage } from '@/components/ui/product-image';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
 import type { ProductSummary } from '@/lib/types';
+import { Loader } from '@/components/ui/loader';
 
 /** Product from the URL (?product=K-101), so a refresh, a tab change or a shared link opens the same product. */
 const readProductParam = () =>
@@ -69,28 +70,31 @@ export const ProductList = ({ products, loading, selected, onSelect, note }: Pro
         </div>
       </div>
       {loading && !products ? (
-        <p className="p-4 text-caption text-ink-muted">{t('Loading')}…</p>
+        <Loader className="p-4" />
       ) : visible.length === 0 ? (
         <p className="p-4 text-caption text-ink-muted">{t('No products match')}</p>
       ) : (
         <ul aria-label={t('Products')} className="max-h-[60vh] overflow-y-auto p-2 lg:max-h-[70vh]">
           {visible.map((p) => (
-            <li key={p.productCode}>
+            <li key={p.productCode} className="relative">
+              {/* The photo sits over the button, not inside it: a click on it enlarges the photo. */}
               <button
                 type="button"
                 aria-pressed={p.productCode === selected}
                 onClick={() => onSelect(p.productCode)}
                 className={cn(
-                  'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors',
+                  'flex min-h-[52px] w-full items-center rounded-md py-2 pl-14 pr-2 text-left transition-colors',
                   p.productCode === selected ? 'bg-fabric-50 ring-1 ring-fabric-700' : 'hover:bg-surface-100',
                 )}
               >
-                <ProductImage src={p.imageUrl} code={p.productCode} size="sm" />
                 <span className="min-w-0">
                   <span className="block truncate text-label text-ink">{p.productCode}</span>
                   <span className="block text-caption text-ink-muted">{note(p)}</span>
                 </span>
               </button>
+              <span className="absolute left-2 top-1/2 flex -translate-y-1/2">
+                <ProductImage src={p.imageUrl} code={p.productCode} size="sm" />
+              </span>
             </li>
           ))}
         </ul>

@@ -22,7 +22,7 @@ import { ComponentsField, SizesField, type ComponentsValue } from './product-fie
 import { CuttingTransfers } from '../../fabric-rolls/_components/cutting-transfers';
 import { RawMaterialDeliveries } from '../../fabric-rolls/_components/raw-material-deliveries';
 import { imageSchema } from './product-form';
-import { LoadingBlock, Spinner } from '@/components/ui/spinner';
+import { Loader } from '@/components/ui/loader';
 
 interface ProductDetailsDrawerProps {
   open: boolean;
@@ -199,9 +199,7 @@ export const ProductDetailsDrawer = ({
   };
 
   const stagesWithRows = STAGES.filter((s) => s.code !== 'CUTTING').map((s) => ({ ...s, rows: data?.stages.filter((r) => r.stage === s.code) ?? [] }));
-  // "Bottom with lining" is one row: its lining is cut with it and always has the same numbers.
-  const bottomPaired = !!data?.product.bottomHasLining && (data?.cuttingParts ?? []).some((p) => p.part === 'Bottom' && p.required);
-  const cutParts = (data?.cuttingParts ?? []).filter((p) => (p.required || p.cut + p.rejected > 0) && !(bottomPaired && p.part === 'Bottom lining'));
+  const cutParts = (data?.cuttingParts ?? []).filter((p) => p.required || p.cut + p.rejected > 0);
   const cutSets = data?.stages.filter((r) => r.stage === 'CUTTING' && !r.size) ?? [];
 
   return (
@@ -257,7 +255,7 @@ export const ProductDetailsDrawer = ({
       }
     >
       {!productCode || loading ? (
-        <LoadingBlock label={t('Loading')} className="h-40 rounded-md bg-surface-100" />
+        <Loader className="h-40 rounded-md bg-surface-100" />
       ) : error || !data ? (
         <p role="alert" className="rounded-md bg-danger-50 px-3 py-2 text-label text-danger">
           {error ?? t('Product not found.')}
@@ -273,7 +271,7 @@ export const ProductDetailsDrawer = ({
                   aria-disabled={uploading || undefined}
                   className="inline-flex h-8 cursor-pointer items-center gap-2 rounded-md border border-border bg-surface-0 px-3 text-label text-ink hover:bg-surface-100"
                 >
-                  {uploading && <Spinner />}
+                  {uploading && <Loader variant="inline" />}
                   {uploading ? t('Uploading…') : t('Replace photo')}
                 </label>
                 <input
@@ -387,7 +385,7 @@ export const ProductDetailsDrawer = ({
             )}
           </section>
 
-          {productCode && data && (
+          {isAdmin && productCode && data && (
             <RawMaterialDeliveries
               productCode={productCode}
               bundles={data.rawMaterials}
@@ -419,7 +417,7 @@ export const ProductDetailsDrawer = ({
                     .map((p) => (
                       <TR key={p.part}>
                         <TD className="whitespace-nowrap text-label">
-                          {bottomPaired && p.part === 'Bottom' ? t('{part} with lining', { part: t(p.part) }) : t(p.part)}
+                          {t(p.part)}
                         </TD>
                         <TD className="tabular text-right">{formatNumber(p.cut)}</TD>
                         <TD className={`tabular text-right ${p.rejected > 0 ? 'text-danger' : ''}`}>{formatNumber(p.rejected)}</TD>

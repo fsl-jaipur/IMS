@@ -25,6 +25,7 @@ html.lang-hi {
   --fabric-700: #0f6e56;
 
   --production-50: #eeedfe;
+  --production-200: #c5c1f3;
   --production-500: #7f77dd;
   --production-700: #3c3489;
 
@@ -71,6 +72,14 @@ html.lang-hi {
 }
 
 @layer utilities {
+  /* Scrolls, but shows no scrollbar (the sidebar menu on short screens). */
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
   .tabular {
     font-variant-numeric: tabular-nums;
   }

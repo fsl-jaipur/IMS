@@ -9,7 +9,6 @@ import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/field';
-import { LoadingBlock } from '@/components/ui/spinner';
 import { useApiData } from '@/hooks/use-api-data';
 import { useHighlight } from '@/hooks/use-highlight';
 import { useLiveUpdates } from '@/hooks/use-live-updates';
@@ -24,6 +23,7 @@ import { ProductDetailsDrawer } from '../../products/_components/product-details
 import { RawMaterialTable } from './raw-material-table';
 import { ReceiveFabricDrawer } from './receive-fabric-drawer';
 import { SendToCuttingDrawer } from './send-to-cutting-drawer';
+import { Loader } from '@/components/ui/loader';
 
 type Filter = 'All' | FabricStatus;
 
@@ -84,7 +84,7 @@ export const RawMaterialView = () => {
     flash(productCode);
   };
 
-  if (loading && !data) return <LoadingBlock label={t('Loading')} className="h-60 rounded-lg bg-surface-100" />;
+  if (loading && !data) return <Loader className="h-60 rounded-lg bg-surface-100" />;
 
   return (
     <>

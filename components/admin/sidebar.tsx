@@ -40,12 +40,12 @@ export const Sidebar = ({ onNavigate }: { onNavigate?: () => void }) => {
     <div className="on-dark flex h-full w-sidebar flex-col bg-sidebar text-sidebar-ink">
       <div className="flex h-16 items-center gap-2.5 px-5">
         <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-sm bg-brand text-caption text-white">
-          K
+          L
         </span>
-        <span className="text-heading text-white">{t('Kurta IMS')}</span>
+        <span className="text-heading text-white">{t('Label Chunariya IMS')}</span>
       </div>
 
-      <nav aria-label={t('Main')} className="flex-1 overflow-y-auto px-3 py-2">
+      <nav aria-label={t('Main')} className="scrollbar-none flex-1 overflow-y-auto px-3 py-2">
         {NAV_SECTIONS.map((section) => {
           const items = section.items.filter((item) => canSee(item, user?.role));
           if (items.length === 0) return null;

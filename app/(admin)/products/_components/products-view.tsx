@@ -3,13 +3,11 @@
 import { ArchiveRestore, CloudOff, PackageSearch, Plus, RefreshCw, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/admin/page-header';
-import { PageSkeleton } from '@/components/admin/page-skeleton';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/field';
-import { LoadingBlock } from '@/components/ui/spinner';
 import { useApiData } from '@/hooks/use-api-data';
 import { useHighlight } from '@/hooks/use-highlight';
 import { api, errorMessage } from '@/lib/api';
@@ -21,6 +19,7 @@ import type { Item, ProductSummary, Size } from '@/lib/types';
 import { ProductDetailsDrawer } from './product-details-drawer';
 import { ProductDrawer } from './product-drawer';
 import { ProductsTable, productStatus, type ProductStatus } from './products-table';
+import { Loader } from '@/components/ui/loader';
 
 type StatusFilter = 'All' | ProductStatus;
 const FILTERS: ProductStatus[] = ['Not cut yet', 'In production', 'Packed'];
@@ -112,7 +111,7 @@ export const ProductsView = () => {
     });
   };
 
-  if (loading && !data) return <PageSkeleton />;
+  if (loading && !data) return <Loader variant="page" />;
 
   const inProduction = products.filter((p) => productStatus(p) === 'In production').length;
 
@@ -199,7 +198,7 @@ export const ProductsView = () => {
           {showDeleted ? (
             <Card>
               {deleted.loading ? (
-                <LoadingBlock label={t('Loading')} className="h-40 rounded-md bg-surface-100" />
+                <Loader className="h-40 rounded-md bg-surface-100" />
               ) : deleted.error ? (
                 <EmptyState
                   icon={<CloudOff size={20} strokeWidth={1.8} />}

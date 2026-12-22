@@ -1,5 +1,6 @@
 'use client';
 
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/admin/page-header';
 import { useApiData } from '@/hooks/use-api-data';
@@ -8,6 +9,8 @@ import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
 import { DASHBOARD_ROLES } from '@/lib/constants';
 import { useT } from '@/lib/i18n';
+import { canSeeHistory, homeFor } from '@/lib/logic';
+import { Loader } from '@/components/ui/loader';
 import { HistoryReport } from './history-report';
 import { RejectionsReport } from './rejections-report';
 
@@ -28,21 +31,26 @@ const writeParams = (params: Record<string, string | null>) => {
 
 /**
  * Reports: every rejection with its reason (Admin and Account manager, as the backend allows),
- * and the full history of one product (every role).
+ * and the full history of one product (Admin only). Department managers have no reports.
  */
 export const ReportsView = () => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
   const canSeeRejections = !!role && (role === 'ADMIN' || DASHBOARD_ROLES.includes(role));
+  const showHistory = canSeeHistory(role);
+  const router = useRouter();
+  useEffect(() => {
+    if (role && !canSeeRejections && !showHistory) router.replace(homeFor(role));
+  }, [role, canSeeRejections, showHistory, router]);
 
-  const [tab, setTab] = useState<Tab>('history');
+  const [tab, setTab] = useState<Tab>('rejections');
   const [productCode, setProductCode] = useState<string | null>(null);
 
   useEffect(() => {
     const wanted = readParam('tab');
-    setTab(canSeeRejections && wanted !== 'history' ? 'rejections' : 'history');
+    setTab(showHistory && (wanted === 'history' || !canSeeRejections) ? 'history' : 'rejections');
     setProductCode(readParam('product'));
-  }, [canSeeRejections]);
+  }, [canSeeRejections, showHistory]);
 
   const products = useApiData(() => api.listProducts(), []);
   const codes = useMemo(
@@ -61,17 +69,21 @@ export const ReportsView = () => {
 
   const tabs: { id: Tab; label: string }[] = [
     ...(canSeeRejections ? [{ id: 'rejections' as Tab, label: t('Rejections') }] : []),
-    { id: 'history', label: t('Product history') },
+    ...(showHistory ? [{ id: 'history' as Tab, label: t('Product history') }] : []),
   ];
+
+  if (!canSeeRejections && !showHistory) return <Loader variant="page" />;
 
   return (
     <>
       <PageHeader
         title={t('Reports')}
         subtitle={
-          canSeeRejections
+          canSeeRejections && showHistory
             ? t('Rejections and production history, filtered by product, department and date.')
-            : t('Everything recorded on a product: who did what, when, and how many.')
+            : showHistory
+              ? t('Everything recorded on a product: who did what, when, and how many.')
+              : t('Rejections, filtered by product, department and date.')
         }
       />
 
@@ -105,7 +117,7 @@ export const ReportsView = () => {
       <div id="report-panel" role={tabs.length > 1 ? 'tabpanel' : undefined} aria-labelledby={tabs.length > 1 ? `report-tab-${tab}` : undefined}>
         {tab === 'rejections' && canSeeRejections ? (
           <RejectionsReport codes={codes} productCode={productCode} onProductChange={chooseProduct} />
-        ) : (
+        ) : showHistory ? (
           <HistoryReport
             codes={codes}
             productsLoading={products.loading}
@@ -114,7 +126,7 @@ export const ReportsView = () => {
             productCode={productCode}
             onProductChange={chooseProduct}
           />
-        )}
+        ) : null}
       </div>
     </>
   );

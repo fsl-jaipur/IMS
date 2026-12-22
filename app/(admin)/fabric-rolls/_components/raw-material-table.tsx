@@ -8,7 +8,7 @@ import { ProductImage } from '@/components/ui/product-image';
 import { Table, TBody, TD, TH, THead, TR } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
 import { ITEMS } from '@/lib/constants';
-import { bundleReceived, bundleUnit, type FabricRow, type FabricStatus } from '@/lib/fabric';
+import { bundleAvailable, bundleReceived, bundleUnit, type FabricRow, type FabricStatus } from '@/lib/fabric';
 import { formatQuantity, formatShortDate } from '@/lib/format';
 import { useT, type T } from '@/lib/i18n';
 import type { OverviewBundle, Tone } from '@/lib/types';
@@ -31,6 +31,9 @@ const BundleCell = ({ bundle, t }: { bundle: OverviewBundle | undefined; t: T })
     </div>
   );
 };
+
+/** True once nothing is left to send: every received bundle is fully sent to Cutting (or rejected). */
+const allSent = (r: FabricRow): boolean => ITEMS.every((i) => !r.bundles[i] || bundleAvailable(r.bundles[i]!) <= 0);
 
 interface RawMaterialTableProps {
   rows: FabricRow[];
@@ -98,12 +101,19 @@ export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, o
                     {t('Receive')}
                   </Button>
                 )}
-                {/* Any received bundle: the drawer loads the exact numbers and says when nothing is left to send. */}
+                {/* Any received bundle. Greyed out once every bundle has been sent in full. */}
                 {canReceive && ITEMS.some((i) => r.bundles[i]) && (
                   <Button
                     size="sm"
+                    variant="primary"
+                    disabled={allSent(r)}
+                    title={allSent(r) ? t('All fabric already sent to Cutting') : undefined}
                     onClick={() => onSendToCutting(r.productCode)}
-                    aria-label={t('Send raw material of {code} to Cutting', { code: r.productCode })}
+                    aria-label={
+                      allSent(r)
+                        ? t('All fabric of {code} already sent to Cutting', { code: r.productCode })
+                        : t('Send raw material of {code} to Cutting', { code: r.productCode })
+                    }
                   >
                     <Scissors aria-hidden size={16} strokeWidth={1.8} />
                     {t('Send to Cutting')}
