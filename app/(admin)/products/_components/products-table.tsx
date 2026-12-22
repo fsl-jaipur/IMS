@@ -68,6 +68,7 @@ export const ProductsTable = ({ products, highlightCode, onView, onRestore, rest
                   {items && (
                     <p className="text-caption font-normal text-ink-muted">
                       {items.map((i) => t(i)).join(' · ')}
+                      {p.hasKali && Number(p.kaliPerTop) > 0 && ` · ${t('Kali ({n})', { n: Number(p.kaliPerTop) })}`}
                       {p.sizes && p.sizes.length > 0 && ` · ${p.sizes.join(', ')}`}
                     </p>
                   )}

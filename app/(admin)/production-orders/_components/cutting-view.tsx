@@ -69,13 +69,22 @@ export const CuttingView = () => {
   const closeEdit = () => setEdit((e) => ({ ...e, open: false }));
 
   const current = detail.data && code && detail.data[0].product.productCode === code ? detail.data : null;
-  const lining = current ? { topHasLining: !!current[0].product.topHasLining, bottomHasLining: !!current[0].product.bottomHasLining } : NO_LINING;
+  const lining = current
+    ? {
+        topHasLining: !!current[0].product.topHasLining,
+        bottomHasLining: !!current[0].product.bottomHasLining,
+        hasKali: !!current[0].product.hasKali,
+      }
+    : NO_LINING;
+  /** Kali pieces per Top (one Kali set), when the product has Kali. */
+  const kaliPerTop = current?.[0].product.hasKali ? Number(current[0].product.kaliPerTop) || 0 : 0;
   const summary = useMemo(
     () =>
       current
         ? cuttingSummary(current[0].stages, current[0].cuttingParts, {
             topHasLining: !!current[0].product.topHasLining,
             bottomHasLining: !!current[0].product.bottomHasLining,
+            hasKali: !!current[0].product.hasKali,
           })
         : null,
     [current],
@@ -209,6 +218,7 @@ export const CuttingView = () => {
                     {t('Product added {date}', { date: formatShortDate(current[0].product.receivedAt.slice(0, 10)) })}
                     {lining.topHasLining && <Badge tone="fabric">{t('Top has lining')}</Badge>}
                     {lining.bottomHasLining && <Badge tone="fabric">{t('Bottom has lining')}</Badge>}
+                    {kaliPerTop > 0 && <Badge tone="production">{t('Kali ({n})', { n: kaliPerTop })}</Badge>}
                     {!!role && DASHBOARD_ROLES.includes(role) && (
                       <Badge tone={live ? 'ok' : 'muted'}>{live ? t('Live') : t('Not live')}</Badge>
                     )}
@@ -313,7 +323,14 @@ export const CuttingView = () => {
                           {i.parts.map((p) => (
                             <TR key={p.part}>
                               <TD>
-                                {partLabel(p.part)}
+                                {p.kali ? t('Kali ({n} per set)', { n: p.kali.perSet || kaliPerTop }) : partLabel(p.part)}
+                                {/* Kali is cut in single pieces: show the whole sets they make, and what is left over. */}
+                                {p.kali && (
+                                  <span className="block text-caption text-ink-muted">
+                                    {tn(t, p.kali.sets, '{n} set', '{n} sets', { n: formatNumber(p.kali.sets) })}
+                                    {p.kali.leftover > 0 && ` · ${t('{n} left over', { n: formatNumber(p.kali.leftover) })}`}
+                                  </span>
+                                )}
                                 {i.short.includes(p.part) && <span className="block text-caption text-warning">{t('Fewest cut')}</span>}
                                 {!p.required && <span className="block text-caption text-ink-muted">{t('Not needed for this style')}</span>}
                               </TD>
@@ -415,6 +432,7 @@ export const CuttingView = () => {
                   productCode={current[0].product.productCode}
                   bundles={receivedBundles}
                   notReceived={notReceived}
+                  kaliPerTop={kaliPerTop}
                   items={items}
                   parts={parts}
                   onClose={close}

@@ -15,6 +15,10 @@ export interface ComponentsValue {
   items: Item[];
   topHasLining: boolean;
   bottomHasLining: boolean;
+  /** The Top has Kali panels. Needs Top. */
+  hasKali: boolean;
+  /** Kali pieces per Top (1–100), as typed. */
+  kaliPerTop: string;
 }
 
 type LinedItem = 'Top' | 'Bottom';
@@ -30,19 +34,25 @@ interface ComponentsFieldProps {
   lockedItems?: Partial<Record<Item, string>>;
   /** Lining that can't change any more, with the reason. */
   lockedLining?: Partial<Record<LinedItem, string>>;
+  /** Kali can't change any more (the Top is cut), with the reason. */
+  lockedKali?: string;
+  kaliError?: string;
 }
 
 /** Top / Bottom / Dupatta, with "With lining" under Top and Bottom. At least one is needed. */
-export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lockedItems = {}, lockedLining = {} }: ComponentsFieldProps) => {
+export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lockedItems = {}, lockedLining = {}, lockedKali, kaliError }: ComponentsFieldProps) => {
   const t = useT();
 
   const toggleItem = (item: Item, on: boolean) => {
     const items = ITEMS.filter((i) => (i === item ? on : value.items.includes(i)));
-    // Unticking Top / Bottom clears its lining too: there is nothing left to line.
+    // Unticking Top / Bottom clears its lining (and the Top's Kali) too: there is nothing left to line.
+    const top = items.includes('Top');
     onChange({
       items,
-      topHasLining: items.includes('Top') && value.topHasLining,
+      topHasLining: top && value.topHasLining,
       bottomHasLining: items.includes('Bottom') && value.bottomHasLining,
+      hasKali: top && value.hasKali,
+      kaliPerTop: top && value.hasKali ? value.kaliPerTop : '',
     });
   };
 
@@ -81,6 +91,44 @@ export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lo
                     disabled={disabled || !on || Boolean(liningLock)}
                     onChange={(e) => onChange({ ...value, [LINING_KEY[lined]]: e.target.checked })}
                   />
+                </div>
+              )}
+              {item === 'Top' && (
+                <div className="ml-6 mt-2">
+                  <Checkbox
+                    id={`${idPrefix}-kali`}
+                    label={t('Kali')}
+                    help={on ? (lockedKali ?? t('Small panels cut in single pieces; a set of them goes into each Top.')) : t('Tick {item} first.', { item: t('Top') })}
+                    checked={on && value.hasKali}
+                    disabled={disabled || !on || Boolean(lockedKali)}
+                    // Unticking empties the number: it means nothing without Kali.
+                    onChange={(e) => onChange({ ...value, hasKali: e.target.checked, kaliPerTop: e.target.checked ? value.kaliPerTop : '' })}
+                  />
+                  {on && value.hasKali && (
+                    <div className="ml-6 mt-2">
+                      <label htmlFor={`${idPrefix}-kali-per-top`} className="mb-1 block text-label text-ink">
+                        {t('Kali pieces per Top')}
+                      </label>
+                      <Input
+                        id={`${idPrefix}-kali-per-top`}
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder={t('e.g. 16')}
+                        className="tabular w-28"
+                        value={value.kaliPerTop}
+                        invalid={Boolean(kaliError)}
+                        disabled={disabled || Boolean(lockedKali)}
+                        aria-required="true"
+                        aria-describedby={kaliError ? `${idPrefix}-kali-per-top-error` : undefined}
+                        onChange={(e) => onChange({ ...value, kaliPerTop: e.target.value.trim() })}
+                      />
+                      {kaliError && (
+                        <p id={`${idPrefix}-kali-per-top-error`} role="alert" className="mt-1 text-caption text-danger">
+                          {kaliError}
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

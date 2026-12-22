@@ -36,6 +36,8 @@ interface RecordCuttingDrawerProps {
   parts: Part[];
   /** Fabrics sent to Cutting but not received there yet: they can't be cut until Cutting receives them. */
   notReceived?: Fabric[];
+  /** Kali pieces per Top set (0 when the product has no Kali). */
+  kaliPerTop?: number;
   onClose: () => void;
   onSaved: (pieces: { cut: number; rejected: number }) => void;
 }
@@ -44,7 +46,7 @@ let nextRejectId = 1;
 const newReject = (): RejectPartLine => ({ id: nextRejectId++, part: '', qty: '', reason: '' });
 
 /** Record one cutting session: good pieces per part (no size), fabric used, and rejected pieces with reasons. */
-export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, notReceived = [], onClose, onSaved }: RecordCuttingDrawerProps) => {
+export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, notReceived = [], kaliPerTop = 0, onClose, onSaved }: RecordCuttingDrawerProps) => {
   const t = useT();
   const [values, setValues] = useState<CuttingFormValues>(emptyCuttingForm);
   const [errors, setErrors] = useState<CuttingFormErrors>({});
@@ -100,7 +102,8 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, 
   const boxes = parts;
   const partsOf = (item: Item) => PARTS.filter((p) => p.item === item && boxes.includes(p.part)).map((p) => p.part);
   const cuttable = boxes.filter((p) => bundles[PARTS.find((x) => x.part === p)!.item]);
-  const partLabel = (p: Part) => t(p);
+  // Kali is entered as single pieces (the backend works out the sets).
+  const partLabel = (p: Part) => (p === 'Kali' ? t('Kali (pieces)') : t(p));
 
   return (
     <Drawer
@@ -197,7 +200,11 @@ export const RecordCuttingDrawer = ({ open, productCode, bundles, items, parts, 
                     })}
                   </div>
                   {own.length > 1 && (
-                    <p className="mt-2 text-caption text-ink-muted">{t('A complete {item} needs one of each part.', { item: t(item) })}</p>
+                    <p className="mt-2 text-caption text-ink-muted">
+                      {own.includes('Kali') && kaliPerTop > 0
+                        ? t('A complete {item} needs one of each part and {n} Kali pieces.', { item: t(item), n: kaliPerTop })
+                        : t('A complete {item} needs one of each part.', { item: t(item) })}
+                    </p>
                   )}
                   {/* Meters used only make sense for material counted in meters. */}
                   {meterBundles.length > 0 && (

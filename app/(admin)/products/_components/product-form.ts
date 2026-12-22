@@ -14,11 +14,22 @@ export interface ProductFormValues {
   /** Cutting also cuts a lining part for the Top / Bottom of this product. */
   topHasLining: boolean;
   bottomHasLining: boolean;
+  /** The Top has Kali panels; `kaliPerTop` (1–100) pieces go into one Top. */
+  hasKali: boolean;
+  kaliPerTop: string;
   /** Sizes the product comes in, from the Sizes list. */
   sizes: Size[];
 }
 
-export type ProductFormErrors = Partial<Record<'productCode' | 'image' | 'items' | 'sizes', string>>;
+export type ProductFormErrors = Partial<Record<'productCode' | 'image' | 'items' | 'kaliPerTop' | 'sizes', string>>;
+
+/** Kali pieces per Top: a whole number from 1 to 100 (only checked when the product has Kali). */
+export const checkKaliPerTop = (raw: string): string | undefined => {
+  const v = raw.trim();
+  if (!v) return 'Enter how many Kali pieces go into one Top';
+  if (!/^\d+$/.test(v) || Number(v) < 1 || Number(v) > 100) return 'Use a whole number from 1 to 100';
+  return undefined;
+};
 
 export const emptyProductForm = (): ProductFormValues => ({
   productCode: '',
@@ -26,6 +37,8 @@ export const emptyProductForm = (): ProductFormValues => ({
   items: [],
   topHasLining: false,
   bottomHasLining: false,
+  hasKali: false,
+  kaliPerTop: '',
   sizes: [],
 });
 
@@ -43,7 +56,14 @@ const productSchema = (takenCodes: Set<string>) =>
     items: z.array(z.enum(ITEMS as [Item, ...Item[]])).min(1, 'Choose at least one component'),
     topHasLining: z.boolean(),
     bottomHasLining: z.boolean(),
+    hasKali: z.boolean(),
+    kaliPerTop: z.string(),
     sizes: z.array(z.string()).min(1, 'Choose at least one size'),
+  }).superRefine((v, ctx) => {
+    if (!v.hasKali) return;
+    if (!v.items.includes('Top')) ctx.addIssue({ code: 'custom', path: ['kaliPerTop'], message: 'Kali needs a Top' });
+    const e = checkKaliPerTop(v.kaliPerTop);
+    if (e) ctx.addIssue({ code: 'custom', path: ['kaliPerTop'], message: e });
   });
 
 export const imageSchema = z
@@ -58,6 +78,9 @@ export interface ValidProduct {
   items: Item[];
   topHasLining: boolean;
   bottomHasLining: boolean;
+  hasKali: boolean;
+  /** Set when hasKali. */
+  kaliPerTop?: number;
   sizes: Size[];
 }
 
@@ -66,7 +89,10 @@ export const validateProduct = (
   takenCodes: Set<string>,
 ): { data: ValidProduct; errors: null } | { data: null; errors: ProductFormErrors } => {
   const result = productSchema(takenCodes).safeParse(values);
-  if (result.success) return { data: result.data as ValidProduct, errors: null };
+  if (result.success) {
+    const { kaliPerTop, ...rest } = result.data;
+    return { data: { ...rest, ...(rest.hasKali ? { kaliPerTop: Number(kaliPerTop) } : {}) } as ValidProduct, errors: null };
+  }
   const errors: ProductFormErrors = {};
   for (const issue of result.error.issues) {
     const key = issue.path[0] as keyof ProductFormErrors;
@@ -76,4 +102,4 @@ export const validateProduct = (
 };
 
 /** Order in which errors are checked, used to focus the first invalid field. */
-export const PRODUCT_FIELD_ORDER: (keyof ProductFormErrors)[] = ['productCode', 'image', 'items', 'sizes'];
+export const PRODUCT_FIELD_ORDER: (keyof ProductFormErrors)[] = ['productCode', 'image', 'items', 'kaliPerTop', 'sizes'];

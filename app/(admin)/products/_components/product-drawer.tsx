@@ -33,6 +33,7 @@ const FIELD_ID: Record<keyof ProductFormErrors, string> = {
   productCode: 'product-code',
   image: 'product-image',
   items: 'product-item-Top',
+  kaliPerTop: 'product-kali-per-top',
   // The first size box; its id depends on the sizes loaded.
   sizes: '',
 };
@@ -100,8 +101,8 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
 
     setSaving(true);
     try {
-      const { productCode, image, items, topHasLining, bottomHasLining, sizes } = result.data;
-      const { product } = await api.createProduct(productCode, image, items, { topHasLining, bottomHasLining }, sizes);
+      const { productCode, image, items, topHasLining, bottomHasLining, hasKali, kaliPerTop, sizes } = result.data;
+      const { product } = await api.createProduct(productCode, image, items, { topHasLining, bottomHasLining }, sizes, { hasKali, kaliPerTop });
       onSaved({ ...product, totalCut: 0, totalRejected: 0, packedReady: 0 });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -165,9 +166,16 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
 
         <ComponentsField
           idPrefix="product"
-          value={{ items: values.items, topHasLining: values.topHasLining, bottomHasLining: values.bottomHasLining }}
+          value={{
+            items: values.items,
+            topHasLining: values.topHasLining,
+            bottomHasLining: values.bottomHasLining,
+            hasKali: values.hasKali,
+            kaliPerTop: values.kaliPerTop,
+          }}
           onChange={setComponents}
           error={err(errors.items)}
+          kaliError={err(errors.kaliPerTop)}
         />
 
         <SizesField

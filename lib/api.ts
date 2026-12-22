@@ -16,6 +16,7 @@ import type {
   Employee,
   EmployeeType,
   HistoryEntry,
+  KaliSummary,
   Item,
   Overview,
   ProductDetail,
@@ -65,6 +66,32 @@ type Body = Record<string, unknown> | FormData;
 
 /** SQL Server BIGINT ids arrive as strings; the app compares them as numbers. */
 const normalizeUser = (u: User): User => ({ ...u, userId: Number(u.userId) });
+/**
+ * The Kali row comes as { part: 'Kali', isKali, perSet, cut, sets, leftoverPieces }: give it the
+ * fields every other part row has (it belongs to the Top and counts towards a complete Top set).
+ */
+const normalizeCuttingParts = (parts: Partial<CuttingPart>[] | undefined): CuttingPart[] =>
+  (parts ?? []).map((p) => {
+    const kali = p.part === 'Kali' || Boolean(p.isKali);
+    return {
+      ...p,
+      part: p.part!,
+      item: p.item ?? 'Top',
+      isLining: Boolean(p.isLining),
+      required: p.required ?? kali,
+      cut: Number(p.cut) || 0,
+      rejected: Number(p.rejected) || 0,
+      ...(kali
+        ? {
+            isKali: true,
+            perSet: Number(p.perSet) || 0,
+            sets: Number(p.sets) || 0,
+            leftoverPieces: Number(p.leftoverPieces) || 0,
+          }
+        : {}),
+    };
+  });
+
 const normalizeFabricCell = (f: RawMaterialRow['top'] | undefined): RawMaterialRow['top'] => ({
   state: f?.state ?? 'NOT_IN_PRODUCT',
   quantity: Number(f?.quantity) || 0,
@@ -157,7 +184,7 @@ export const api = {
   },
   getProduct: async (productCode: string) => {
     const r = await get<ProductDetail>(`/products/${enc(productCode)}`);
-    return { ...r, cuttingParts: r.cuttingParts ?? [] };
+    return { ...r, cuttingParts: normalizeCuttingParts(r.cuttingParts) };
   },
   /** Components (with lining for Top / Bottom) and the sizes the product comes in. */
   createProduct: (
@@ -166,6 +193,7 @@ export const api = {
     items: Item[],
     lining: { topHasLining: boolean; bottomHasLining: boolean },
     sizes: Size[],
+    kali: { hasKali: boolean; kaliPerTop?: number } = { hasKali: false },
   ) => {
     const form = new FormData();
     form.append('productCode', productCode);
@@ -176,6 +204,8 @@ export const api = {
     form.append('hasDupatta', String(items.includes('Dupatta')));
     form.append('topHasLining', String(lining.topHasLining));
     form.append('bottomHasLining', String(lining.bottomHasLining));
+    form.append('hasKali', String(kali.hasKali));
+    if (kali.hasKali && kali.kaliPerTop) form.append('kaliPerTop', String(kali.kaliPerTop));
     form.append('sizes', JSON.stringify(sizes));
     return post<{ product: ProductSummary }>('/products', form);
   },
@@ -183,8 +213,10 @@ export const api = {
    * Change components, lining or sizes. The backend refuses (409) removing a component or size
    * that already has pieces, and changing lining once that component is cut.
    */
-  updateProduct: (productCode: string, changes: ProductChanges) =>
-    patch<{ product: ProductInfo; cuttingParts: CuttingPart[] }>(`/products/${enc(productCode)}`, { ...changes }),
+  updateProduct: async (productCode: string, changes: ProductChanges) => {
+    const r = await patch<{ product: ProductInfo; cuttingParts: CuttingPart[] }>(`/products/${enc(productCode)}`, { ...changes });
+    return { ...r, cuttingParts: normalizeCuttingParts(r.cuttingParts) };
+  },
   /** Admin only. Sets the product inactive; nothing is erased. */
   deleteProduct: (productCode: string) => del<unknown>(`/products/${enc(productCode)}`),
   /** Admin only. Undoes deleteProduct. */
@@ -304,6 +336,11 @@ export const api = {
   createEmployee: async (body: { employeeName: string; employeeCode?: string; employeeType: EmployeeType }) => {
     const r = await post<{ employee: Employee }>('/employees', body);
     return { ...r.employee, employeeId: Number(r.employee.employeeId) };
+  },
+  /** Kali sets per department (null when the product has no Kali). */
+  kali: async (productCode: string) => {
+    const r = await get<{ kali?: KaliSummary | null }>(`/production/${enc(productCode)}`);
+    return r.kali ?? null;
   },
   history: async (productCode: string, limit = 200) => {
     const r = await get<{ history: HistoryEntry[] }>(`/production/${enc(productCode)}/history?limit=${limit}`);

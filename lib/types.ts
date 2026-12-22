@@ -10,7 +10,8 @@ export type Fabric = Item | 'Top Lining' | 'Bottom Lining';
 /** A size from the Sizes list (M, L, XL, XXL and any the Admin adds). Pieces have no size until Stitching gives them to a tailor. */
 export type Size = string;
 /** Parts recorded in Cutting (no size). Lining parts count only when the style has lining. */
-export type Part = 'Front' | 'Back' | 'Sleeves' | 'Top lining' | 'Bottom' | 'Bottom lining' | 'Dupatta';
+/** Kali: small Top panels cut in single pieces; `kaliPerTop` of them make one Kali set (one per Top set). */
+export type Part = 'Front' | 'Back' | 'Sleeves' | 'Kali' | 'Top lining' | 'Bottom' | 'Bottom lining' | 'Dupatta';
 export type StageCode = 'CUTTING' | 'STITCHING' | 'JOB_WORK' | 'FINISHING';
 
 export type Role =
@@ -46,6 +47,9 @@ export interface ProductSummary {
   receivedAt: string;
   topHasLining?: boolean;
   bottomHasLining?: boolean;
+  /** The Top has Kali panels; `kaliPerTop` pieces make one Top's Kali set. */
+  hasKali?: boolean;
+  kaliPerTop?: number | null;
   /** Components the product is made of, e.g. ['Top', 'Bottom']. Missing from an older backend. */
   items?: Item[];
   /** Sizes the product comes in, e.g. ['M', 'L', 'XL']. */
@@ -153,13 +157,20 @@ export interface CuttingRequest {
 
 /** Parts cut for one product (GET /products/:productCode → cuttingParts) */
 export interface CuttingPart {
+  /** The backend may leave it out on the Kali row: the client fills in Top (see normalizeCuttingParts). */
   item: Item;
   part: Part;
   isLining: boolean;
   /** Counts towards a complete set for this style. */
   required: boolean;
+  /** Single pieces. */
   cut: number;
   rejected: number;
+  /** Kali row only: pieces per set, whole sets cut and pieces left over. */
+  isKali?: boolean;
+  perSet?: number;
+  sets?: number;
+  leftoverPieces?: number;
 }
 
 /** One line of POST /production/:productCode/:stage/transfer (and receive / complete). No size in Cutting and Stitching receive. */
@@ -242,6 +253,8 @@ export interface ProductInfo {
   receivedAt: string;
   topHasLining: boolean;
   bottomHasLining: boolean;
+  hasKali?: boolean;
+  kaliPerTop?: number | null;
   items?: Item[];
   sizes?: Size[];
   /** Fabric bundles this product takes (components + lining fabrics). Missing from an older backend. */
@@ -258,6 +271,10 @@ export interface ProductChanges {
   hasDupatta?: boolean;
   topHasLining?: boolean;
   bottomHasLining?: boolean;
+  /** Needs Top; refused once the Top is cut. */
+  hasKali?: boolean;
+  /** 1–100, required when hasKali. */
+  kaliPerTop?: number;
   sizes?: Size[];
 }
 
@@ -429,4 +446,23 @@ export interface RawMaterialRow {
   dupatta: RawMaterialFabric;
   /** Based on the product's own Top, Bottom and Dupatta. */
   status: RawMaterialStatus;
+}
+
+/* ---------------- Kali ---------------- */
+
+/** Kali sets in one department after Cutting (no separate Kali pieces there). */
+export interface KaliStage {
+  stage: StageCode;
+  setsReceived: number;
+  setsInDepartment: number;
+  setsDone: number;
+  setsSent: number;
+  /** Finishing. */
+  setsPacked?: number;
+}
+
+/** `kali` in GET /production/:productCode (null without Kali). */
+export interface KaliSummary {
+  cutting: { piecesCut: number; setsCut: number; leftoverPieces: number; setsSentToStitching: number };
+  byStage: KaliStage[];
 }

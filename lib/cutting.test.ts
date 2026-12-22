@@ -207,6 +207,44 @@ describe('lining fabric used in Cutting', () => {
   });
 });
 
+describe('Kali', () => {
+  const kali = { topHasLining: false, bottomHasLining: false, hasKali: true };
+  it('is a Top part only when the product has Kali', () => {
+    expect(partsFor(kali, 'Top')).toEqual(['Front', 'Back', 'Sleeves', 'Kali']);
+    expect(partsFor(noLining, 'Top')).toEqual(['Front', 'Back', 'Sleeves']);
+  });
+  it('counts Top sets in Kali sets, not pieces, and flags Kali when it holds them back', () => {
+    const s = cuttingSummary(
+      [],
+      [
+        part('Front', 'Top', 12),
+        part('Back', 'Top', 12),
+        part('Sleeves', 'Top', 12),
+        { item: 'Top', part: 'Kali', isLining: false, required: true, cut: 170, rejected: 0, isKali: true, perSet: 16, sets: 10, leftoverPieces: 10 },
+      ],
+      kali,
+    );
+    const top = s.items[0];
+    expect(top.sets).toBe(10);
+    expect(top.short).toEqual(['Kali']);
+    expect(top.parts.find((p) => p.part === 'Kali')?.kali).toEqual({ perSet: 16, sets: 10, leftover: 10 });
+  });
+  it('works out Kali sets from pieces when the backend sends only pieces', () => {
+    const s = cuttingSummary([], [{ item: 'Top', part: 'Kali', isLining: false, required: true, cut: 35, rejected: 0, isKali: true, perSet: 16 }], kali);
+    expect(s.items[0].parts.find((p) => p.part === 'Kali')?.kali).toEqual({ perSet: 16, sets: 2, leftover: 3 });
+  });
+  it('sends Kali as single pieces', () => {
+    const r = validateCutting(
+      form((f) => {
+        f.cut.Kali = '160';
+      }),
+      bundles,
+      partsFor(kali, 'Top'),
+    );
+    expect(r.body?.parts).toEqual([{ part: 'Kali', cutQty: 160, rejectedQty: 0 }]);
+  });
+});
+
 describe('validateSend', () => {
   it('sends only complete sets that are ready, with no size', () => {
     const items = [

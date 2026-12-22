@@ -28,12 +28,15 @@ const METERS = /^\d+(\.\d{1,2})?$/;
 export interface Lining {
   topHasLining: boolean;
   bottomHasLining: boolean;
+  /** The Top has Kali (cut in single pieces, `kaliPerTop` per Top). */
+  hasKali?: boolean;
 }
 
-/** True if the style cuts this part (lining parts only when the style has lining for that item). */
+/** True if the style cuts this part (lining parts only with lining for that item, Kali only with Kali). */
 export const partNeeded = (part: Part, lining: Lining): boolean => {
   const p = PARTS.find((x) => x.part === part);
   if (!p) return false;
+  if (part === 'Kali') return Boolean(lining.hasKali);
   if (!p.lining) return true;
   return p.item === 'Top' ? lining.topHasLining : lining.bottomHasLining;
 };
@@ -49,9 +52,15 @@ export interface PartLine {
   lining: boolean;
   /** Counts towards a complete set for this style. */
   required: boolean;
+  /** Single pieces. */
   cut: number;
   rejected: number;
+  /** Kali only: pieces per set, whole sets and pieces left over. Other parts: one piece per set. */
+  kali?: { perSet: number; sets: number; leftover: number };
 }
+
+/** How many sets a part line gives: Kali in whole sets of `perSet`, any other part one per piece. */
+export const lineSets = (l: PartLine): number => (l.kali ? l.kali.sets : l.cut);
 
 export interface ItemCut {
   item: Item;
@@ -89,18 +98,31 @@ export const cuttingSummary = (stages: StageRow[], parts: CuttingPart[] = [], li
     const lines: PartLine[] = PARTS.filter((p) => p.item === item)
       .map((p) => {
         const got = byPart.get(p.part);
+        const kali =
+          p.part === 'Kali' && got
+            ? (() => {
+                const perSet = n(got.perSet);
+                const cut = n(got.cut);
+                // Whole sets from the backend; worked out when it sends only pieces.
+                const sets = got.sets !== undefined ? n(got.sets) : perSet > 0 ? Math.floor(cut / perSet) : 0;
+                const leftover = got.leftoverPieces !== undefined ? n(got.leftoverPieces) : perSet > 0 ? cut - sets * perSet : 0;
+                return { perSet, sets, leftover };
+              })()
+            : undefined;
         return {
           part: p.part,
           lining: p.lining,
           required: got ? Boolean(got.required) : partNeeded(p.part, lining),
           cut: n(got?.cut),
           rejected: n(got?.rejected),
+          ...(kali ? { kali } : {}),
         };
       })
       .filter((l) => l.required || l.cut > 0 || l.rejected > 0);
     const needed = lines.filter((l) => l.required);
-    const fewest = needed.length ? Math.min(...needed.map((l) => l.cut)) : 0;
-    const most = needed.length ? Math.max(...needed.map((l) => l.cut)) : 0;
+    // A Top set needs one of each part and one Kali set: compare in sets, not pieces.
+    const fewest = needed.length ? Math.min(...needed.map(lineSets)) : 0;
+    const most = needed.length ? Math.max(...needed.map(lineSets)) : 0;
     const row = cutting.get(item);
     const sets = row ? n(row.processed) : fewest;
     const sent = n(row?.transferred);
@@ -112,7 +134,7 @@ export const cuttingSummary = (stages: StageRow[], parts: CuttingPart[] = [], li
       ready: Math.max(0, sets - sent),
       notReceived: Math.max(0, sent - n(stitching.get(item)?.received)),
       rejected: lines.reduce((t, l) => t + l.rejected, 0),
-      short: most > fewest ? needed.filter((l) => l.cut === fewest).map((l) => l.part) : [],
+      short: most > fewest ? needed.filter((l) => lineSets(l) === fewest).map((l) => l.part) : [],
       usedMeters: Math.round(n(row?.materialUsedMeters) * 100) / 100,
     };
   });

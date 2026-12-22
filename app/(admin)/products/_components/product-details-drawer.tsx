@@ -14,14 +14,14 @@ import { api, errorMessage } from '@/lib/api';
 import { ITEMS, PARTS, STAGES } from '@/lib/constants';
 import { bundleAvailable, bundleReceived, bundleRejected, bundleSent, bundleUnit } from '@/lib/fabric';
 import { formatNumber, formatQuantity, formatShortDate } from '@/lib/format';
-import { t as tNow, useT } from '@/lib/i18n';
+import { t as tNow, tn, useT } from '@/lib/i18n';
 import { productItems, sortSizes } from '@/lib/products';
 import { toast } from '@/lib/toast-store';
 import type { Item, ProductChanges, ProductDetail, Size } from '@/lib/types';
 import { ComponentsField, SizesField, type ComponentsValue } from './product-fields';
 import { CuttingTransfers } from '../../fabric-rolls/_components/cutting-transfers';
 import { RawMaterialDeliveries } from '../../fabric-rolls/_components/raw-material-deliveries';
-import { imageSchema } from './product-form';
+import { checkKaliPerTop, imageSchema } from './product-form';
 import { Loader } from '@/components/ui/loader';
 
 interface ProductDetailsDrawerProps {
@@ -47,6 +47,8 @@ const draftOf = (d: ProductDetail): Draft => ({
   items: productItems(d.product) ?? ITEMS.filter((i) => d.cuttingParts.some((p) => p.item === i && p.required)),
   topHasLining: Boolean(d.product.topHasLining),
   bottomHasLining: Boolean(d.product.bottomHasLining),
+  hasKali: Boolean(d.product.hasKali),
+  kaliPerTop: d.product.hasKali && d.product.kaliPerTop ? String(d.product.kaliPerTop) : '',
   sizes: d.product.sizes ?? [],
 });
 
@@ -61,6 +63,10 @@ const changesBetween = (saved: Draft, draft: Draft): ProductChanges => {
   if (has(saved, 'Dupatta') !== has(draft, 'Dupatta')) c.hasDupatta = has(draft, 'Dupatta');
   if (saved.topHasLining !== draft.topHasLining) c.topHasLining = draft.topHasLining;
   if (saved.bottomHasLining !== draft.bottomHasLining) c.bottomHasLining = draft.bottomHasLining;
+  if (saved.hasKali !== draft.hasKali) c.hasKali = draft.hasKali;
+  // kaliPerTop goes with Kali switched on (new, or a new number).
+  if (draft.hasKali && (saved.hasKali !== draft.hasKali || saved.kaliPerTop !== draft.kaliPerTop) && draft.kaliPerTop)
+    c.kaliPerTop = Number(draft.kaliPerTop);
   if (!sameList(saved.sizes, draft.sizes)) c.sizes = draft.sizes;
   return c;
 };
@@ -89,6 +95,7 @@ export const ProductDetailsDrawer = ({
   useEffect(() => setDraft(saved), [saved]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<unknown>(null);
+  const [kaliError, setKaliError] = useState<string | null>(null);
   const changes = saved && draft ? changesBetween(saved, draft) : {};
   const dirty = Object.keys(changes).length > 0;
   // Save sits in the footer, so bring a save error into view.
@@ -143,6 +150,14 @@ export const ProductDetailsDrawer = ({
     // A plain string is an English key, translated when shown.
     if (draft.items.length === 0) return setSaveError('Choose at least one component');
     if (draft.sizes.length === 0) return setSaveError('Choose at least one size');
+    if (draft.hasKali) {
+      const e = checkKaliPerTop(draft.kaliPerTop);
+      if (e) {
+        setKaliError(e);
+        document.getElementById('edit-kali-per-top')?.focus();
+        return;
+      }
+    }
     setSaving(true);
     setSaveError(null);
     try {
@@ -301,9 +316,12 @@ export const ProductDetailsDrawer = ({
                   disabled={saving}
                   lockedItems={locks.items}
                   lockedLining={locks.lining}
+                  lockedKali={locks.lining.Top}
+                  kaliError={kaliError ? t(kaliError) : undefined}
                   onChange={(next) => {
                     setDraft({ ...draft, ...next });
                     setSaveError(null);
+                    setKaliError(null);
                   }}
                 />
                 <SizesField
@@ -417,7 +435,13 @@ export const ProductDetailsDrawer = ({
                     .map((p) => (
                       <TR key={p.part}>
                         <TD className="whitespace-nowrap text-label">
-                          {t(p.part)}
+                          {p.isKali ? t('Kali ({n} per set)', { n: p.perSet ?? data.product.kaliPerTop ?? 0 }) : t(p.part)}
+                          {p.isKali && (
+                            <span className="block text-caption text-ink-muted">
+                              {tn(t, p.sets ?? 0, '{n} set', '{n} sets', { n: formatNumber(p.sets ?? 0) })}
+                              {(p.leftoverPieces ?? 0) > 0 && ` · ${t('{n} left over', { n: formatNumber(p.leftoverPieces ?? 0) })}`}
+                            </span>
+                          )}
                         </TD>
                         <TD className="tabular text-right">{formatNumber(p.cut)}</TD>
                         <TD className={`tabular text-right ${p.rejected > 0 ? 'text-danger' : ''}`}>{formatNumber(p.rejected)}</TD>

@@ -80,10 +80,14 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
         : null,
     [code, config.code, showLog],
   );
+  // Kali has no pieces of its own after Cutting: its set counts per department come from GET /production/:code.
+  const kaliOn = !!detail.data && detail.data[0].product.productCode === code && !!detail.data[0].product.hasKali;
+  const kali = useApiData(() => (code && kaliOn ? api.kali(code) : Promise.resolve(null)), [code, kaliOn]);
   const reloadAll = useCallback(() => {
     void detail.reload();
     void products.reload();
-  }, [detail, products]);
+    void kali.reload();
+  }, [detail, products, kali]);
   const live = useLiveUpdates(reloadAll, !!role && DASHBOARD_ROLES.includes(role));
 
   const [drawer, setDrawer] = useState<{ kind: DrawerKind; key: number; assignment: Assignment | null }>({
@@ -99,6 +103,8 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   const closeEdit = () => setEdit((e) => ({ ...e, open: false }));
 
   const current = detail.data && code && detail.data[0].product.productCode === code ? detail.data : null;
+  /** This department's Kali sets (only for a product with Kali). */
+  const kaliHere = kaliOn ? (kali.data?.byStage.find((k) => k.stage === config.code) ?? null) : null;
   const summary = useMemo(() => (current ? deptSummary(config, current[0].stages, current[2], sizes) : null), [current, config, sizes]);
   const history = useMemo(() => (current ? current[1].filter((h) => h.stage === name).slice(0, 20) : []), [current, name]);
   // Sizes this product comes in, in the Sizes list's order. An older backend sends none: then every size.
@@ -223,6 +229,9 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                   <h2 className="text-title text-ink">{current[0].product.productCode}</h2>
                   <p className="flex flex-wrap items-center gap-2 text-caption text-ink-muted">
                     {t('Product added {date}', { date: formatShortDate(current[0].product.receivedAt.slice(0, 10)) })}
+                    {current[0].product.hasKali && Number(current[0].product.kaliPerTop) > 0 && (
+                      <Badge tone="production">{t('Kali ({n})', { n: Number(current[0].product.kaliPerTop) })}</Badge>
+                    )}
                     {!!role && DASHBOARD_ROLES.includes(role) && (
                       <Badge tone={live ? 'ok' : 'muted'}>{live ? t('Live') : t('Not live')}</Badge>
                     )}
@@ -264,6 +273,30 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                 )}
               </div>
             </div>
+
+            {kaliHere && (
+              <section
+                aria-label={t('Kali sets in {dept}', { dept: t(name) })}
+                className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-md border border-production-200 bg-production-50 px-4 py-2.5 text-caption"
+              >
+                <span className="text-label text-production-700">
+                  {t('Kali sets ({n} pieces each)', { n: Number(current[0].product.kaliPerTop) })}
+                </span>
+                {(
+                  [
+                    ['Received', kaliHere.setsReceived],
+                    ['Here now', kaliHere.setsInDepartment],
+                    ['Done', kaliHere.setsDone],
+                    ['Sent on', kaliHere.setsSent],
+                    ...(kaliHere.setsPacked !== undefined && kaliHere.setsPacked !== null ? [['Packed', kaliHere.setsPacked] as const] : []),
+                  ] as const
+                ).map(([k, v]) => (
+                  <span key={k} className="text-ink-muted">
+                    {t(k)} <span className="tabular font-semibold text-ink">{formatNumber(Number(v) || 0)}</span>
+                  </span>
+                ))}
+              </section>
+            )}
 
             {T.toReceive > 0 && (
               <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-warning-50 px-4 py-3">
