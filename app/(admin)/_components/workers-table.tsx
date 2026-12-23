@@ -32,7 +32,7 @@ export const WorkersTable = ({ tailors, jobWork }: { tailors: WorkerTotals[]; jo
               <TD className={cn('text-label', unnamed ? 'text-warning' : 'text-ink')}>{name}</TD>
               <TD>
                 <p className="tabular text-caption text-ink">{t('{a} of {b}', { a: formatNumber(w.completed), b: formatNumber(w.assigned) })}</p>
-                <ProgressBar className="mt-1 w-32" size="sm" tone="production" value={w.completed + w.rejected} max={w.assigned}
+                <ProgressBar className="mt-1 w-32" size="sm" tone="production" value={w.completed} max={w.assigned}
                   label={t('{name}: {a} of {b} pieces done', { name, a: formatNumber(w.completed), b: formatNumber(w.assigned) })} />
               </TD>
               <TD className={cn('tabular text-right', w.open > 0 && 'font-semibold')}>{formatNumber(w.open)}</TD>

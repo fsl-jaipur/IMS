@@ -9,6 +9,7 @@ import { cn } from '@/lib/cn';
 import { stageName } from '@/lib/dashboard';
 import { formatDateTime, formatNumber } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { topReasons } from '@/lib/reports';
 import type { Overview } from '@/lib/types';
 import { HEAD, Panel } from './panel';
 
@@ -29,10 +30,9 @@ export const RejectionsCard = ({ overview }: { overview: Overview }) => {
     .filter(Boolean)
     .join('. ');
 
-  const byReason = new Map<string, number>();
-  for (const r of recentRejections) if (r.pieces) byReason.set(r.reason, (byReason.get(r.reason) ?? 0) + r.pieces);
-  const reasons = Array.from(byReason.entries()).sort((a, b) => b[1] - a[1]);
-  const maxReason = Math.max(1, ...reasons.map(([, n]) => n));
+  // Same grouping as Reports, so "stain" and "Stain" are one reason on both screens.
+  const reasons = topReasons(recentRejections.filter((r) => r.pieces), Infinity);
+  const maxReason = Math.max(1, ...reasons.map((r) => r.pieces));
 
   return (
     <Panel title={t('Rejections')} note={summary}>
@@ -43,7 +43,7 @@ export const RejectionsCard = ({ overview }: { overview: Overview }) => {
           <div className="border-b border-border px-4 py-4 sm:px-6 lg:border-b-0 lg:border-r">
             <p className="mb-3 text-caption text-ink">{t('Pieces by reason')}</p>
             <ul className="flex flex-col gap-2">
-              {reasons.map(([reason, n]) => (
+              {reasons.map(({ reason, pieces: n }) => (
                 <li key={reason} className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)_2rem] items-center gap-3 text-caption">
                   <span className="truncate font-normal text-ink">{reason}</span>
                   <ProgressBar size="sm" tone="danger" value={n} max={maxReason} label={t('{reason}: {n} pieces', { reason, n })} />
