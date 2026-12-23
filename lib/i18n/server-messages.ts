@@ -52,6 +52,7 @@ const EXACT: Record<string, string> = {
   'The server sent a product list this app cannot read.': 'सर्वर से आई उत्पादों की सूची यह ऐप पढ़ नहीं सका।',
   'The server sent raw material this app cannot read.': 'सर्वर से आया कच्चे माल का डेटा यह ऐप पढ़ नहीं सका।',
   'Only full sets can go to Stitching: 1 Top + 1 Bottom of the same size + 1 Dupatta.': 'सिर्फ़ पूरे सेट सिलाई में जा सकते हैं: एक ही साइज़ का 1 टॉप + 1 बॉटम + 1 दुपट्टा।',
+  'The server sent job work types this app cannot read.': 'सर्वर से आए काम के प्रकार यह ऐप पढ़ नहीं सका।',
   'The server sent set numbers this app cannot read.': 'सर्वर से आए सेट के नंबर यह ऐप पढ़ नहीं सका।',
   'The server sent cutting numbers this app cannot read.': 'सर्वर से आए कटिंग के नंबर यह ऐप पढ़ नहीं सका।',
   'Unknown size.': 'गलत साइज़।',

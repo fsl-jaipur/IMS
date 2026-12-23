@@ -115,7 +115,7 @@ describe('Hindi dictionary', () => {
         .filter((k) => k !== k.toUpperCase()),
       ...FABRICS,
       // Rule messages of the department forms, shown through t().
-      ...['cutting.ts', 'departments.ts', 'corrections.ts', 'finishing.ts', 'product-lists.ts', 'send-sets.ts'].flatMap((f) =>
+      ...['cutting.ts', 'departments.ts', 'corrections.ts', 'finishing.ts', 'product-lists.ts', 'send-sets.ts', 'job-work.ts'].flatMap((f) =>
         [...readFileSync(join(ROOT, 'lib', f), 'utf8').matchAll(/msg\('([^']+)'/g)].map((m) => m[1]),
       ),
       // Texts handed to the shared department forms and lookup tables (translated inside them).

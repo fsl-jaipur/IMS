@@ -61,6 +61,12 @@ has Raw material and Products (without the other departments' numbers).
 - A full set = 1 Top + 1 Bottom of the same size + 1 Dupatta. The backend sends it (`fullSets`); the app never adds the items up.
 - Only full sets can be sent to Stitching (`lib/send-sets.ts`). A whole handover can be cancelled from the Cutting log until Stitching receives any of it.
 
+## Job Work
+
+- One company can take any items and sizes in one go; the lines are sent one by one, never twice (`lib/send-lines.ts`).
+- Every job has a type (Embroidery, Handwork, …; managers can add more). Finished pieces can go for **More work** with another type, company or worker. They stop being ready for Finishing until they come back (`lib/job-work.ts`).
+- Types and More work appear once the backend has `GET /job-work/types`.
+
 ## Backend calls
 
 Each department screen calls only its own Swagger routes: `/raw-material`, `/cutting`, `/stitching`, `/job-work`, `/finishing`.

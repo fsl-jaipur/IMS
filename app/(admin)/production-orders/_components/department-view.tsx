@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCheck, CloudOff, Inbox, PackageCheck, PackageSearch, Pencil, RefreshCw, Send, Shirt, UserRoundPlus, XCircle } from 'lucide-react';
+import { CheckCheck, CloudOff, Inbox, PackageCheck, PackageSearch, Pencil, RefreshCw, Repeat2, Send, Shirt, UserRoundPlus, XCircle } from 'lucide-react';
 import { useCallback, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,15 +15,16 @@ import { useLiveUpdates } from '@/hooks/use-live-updates';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
-import { LIVE_ROLES, ITEMS, STAGES } from '@/lib/constants';
+import { giveSources, sourceKey, workDone } from '@/lib/job-work';
+import { ITEMS, LIVE_ROLES, STAGES, itemHasSize } from '@/lib/constants';
 import { correctionPath, historyCorrection } from '@/lib/corrections';
 import { finishingNote, piecesNote, type ListedProduct } from '@/lib/product-lists';
 import type { Msg } from '@/lib/cutting';
-import { deptSummary, kaliSets, rejectable, type DeptConfig } from '@/lib/departments';
+import { deptSummary, fullSetsIn, kaliSets, rejectable, type DeptConfig } from '@/lib/departments';
 import { formatDateTime, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
-import type { Assignment, HistoryEntry, Role, StageCode } from '@/lib/types';
+import type { Assignment, HistoryEntry, JobWorkType, Role, StageCode } from '@/lib/types';
 import { AssignDrawer } from './assign-drawer';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { FinishingSetsCard } from './finishing-sets';
@@ -93,6 +94,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   }, [detail, products, log, sets]);
   const live = useLiveUpdates(reloadAll, !!role && LIVE_ROLES.includes(role));
 
+  const jobTypes = useApiData<JobWorkType[] | null>(() => (config.code === 'JOB_WORK' ? api.jobWorkTypes() : Promise.resolve(null)), [config.code]);
   const [drawer, setDrawer] = useState<{ kind: DrawerKind; key: number; assignment: Assignment | null }>({
     kind: null,
     key: 0,
@@ -141,15 +143,34 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
       noZero: true,
       // Both fields are always sent: the company, or the worker the pieces stay with.
       ...(outsourced ? { companyName: a.companyName ?? '' } : { employeeId: a.employeeId }),
+      ...(jobTypes.data ? { jobType: { types: jobTypes.data, typeId: a.jobWorkTypeId ?? null } } : {}),
     };
   };
+
+  /** What was done on the pieces before this assignment. */
+  const worksBefore = (a: Assignment) =>
+    workDone(current?.assignments ?? [], a.assignmentId)
+      .slice(0, -1)
+      .map((d) => [d.type ?? t('Job work'), d.by && `(${d.by})`].filter(Boolean).join(' '))
+      .join(' → ') || t('Job work');
 
   const kali = kaliSets(current?.summary ?? []);
   const T = summary?.totals;
   const lines = summary?.lines ?? [];
   const active = lines.filter((l) => l.toReceive || l.received);
+  const items = current?.product.items ?? ITEMS;
+  // Full sets first, as in Cutting; the pieces beside them, because work is given out per piece.
+  const setsToReceive = fullSetsIn(lines, items, (l) => l.toReceive);
+  const setsReady = fullSetsIn(lines, items, (l) => l.ready);
+  /** Card numbers: full sets with the pieces in the note; loose pieces that make no set are shown as pieces. */
+  const inSets = (sets: number, pieces: number, note: string) =>
+    sets > 0 || pieces === 0
+      ? { value: formatNumber(sets), unit: t('sets'), note: pieces > 0 ? `${tn(t, pieces, '{n} piece', '{n} pieces', { n: formatNumber(pieces) })} · ${note}` : note }
+      : { value: formatNumber(pieces), unit: t('pcs'), note };
   const toReceive = lines.filter((l) => l.toReceive > 0);
-  const toAssign = lines.filter((l) => l.notAssigned > 0);
+  // Job Work: kinds of work, and finished pieces that go for more work. Both switch on when the backend has them.
+  const moreWork = config.code === 'JOB_WORK' && jobTypes.data !== null;
+  const toAssign = giveSources(lines, current?.assignments ?? [], moreWork);
   const toSend = lines.filter((l) => l.ready > 0);
   const waiting = lines.filter((l) => l.waiting > 0);
   const rejectLines = lines.filter((l) => rejectable(config, l) > 0).map((l) => ({ item: l.item, size: l.size, max: rejectable(config, l) }));
@@ -247,7 +268,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                           <Send aria-hidden size={16} strokeWidth={1.8} />
                           {t('Send to {dept}', { dept: t(nextName!) })}
                         </Button>
-                        <Button variant="primary" onClick={() => open('assign')} disabled={toAssign.length === 0}>
+                        <Button variant="primary" onClick={() => open('assign')} disabled={toAssign.length === 0 || (config.code === 'JOB_WORK' && jobTypes.loading && !jobTypes.data)}>
                           <UserRoundPlus aria-hidden size={16} strokeWidth={1.8} />
                           {t(W.assign)}
                         </Button>
@@ -287,10 +308,16 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
             {T.toReceive > 0 && (
               <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md bg-warning-50 px-4 py-3">
                 <p className="text-label text-ink">
-                  {tn(t, T.toReceive, '{n} piece sent by {dept} is waiting to be received.', '{n} pieces sent by {dept} are waiting to be received.', {
-                    n: formatNumber(T.toReceive),
-                    dept: t(prevName),
-                  })}
+                  {setsToReceive > 0
+                    ? tn(t, setsToReceive, '{n} full set ({p} pieces) sent by {dept} is waiting to be received.', '{n} full sets ({p} pieces) sent by {dept} are waiting to be received.', {
+                        n: formatNumber(setsToReceive),
+                        p: formatNumber(T.toReceive),
+                        dept: t(prevName),
+                      })
+                    : tn(t, T.toReceive, '{n} piece sent by {dept} is waiting to be received.', '{n} pieces sent by {dept} are waiting to be received.', {
+                        n: formatNumber(T.toReceive),
+                        dept: t(prevName),
+                      })}
                 </p>
                 {canEdit && (
                   <Button size="sm" onClick={() => open('receive')}>
@@ -305,7 +332,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
               aria-label={t('{dept} totals', { dept: t(name) })}
               className={cn('mb-6 grid grid-cols-2 gap-4', config.usesWorkers ? 'sm:grid-cols-3 xl:grid-cols-5' : 'xl:grid-cols-4')}
             >
-              <StatCard tone="fabric" label={t('To receive')} value={formatNumber(T.toReceive)} unit={t('pcs')} note={t('Sent by {dept}', { dept: t(prevName) })} />
+              <StatCard tone="fabric" label={t('To receive')} {...inSets(setsToReceive, T.toReceive, t('Sent by {dept}', { dept: t(prevName) }))} />
               {config.usesWorkers ? (
                 <>
                   <StatCard tone="warn" label={t('Not assigned')} value={formatNumber(T.notAssigned)} unit={t('pcs')} note={t('Received, not given out')} />
@@ -313,9 +340,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                   <StatCard
                     tone="ok"
                     label={t('Ready to send')}
-                    value={formatNumber(T.ready)}
-                    unit={t('pcs')}
-                    note={t('{n} sent to {dept}', { n: formatNumber(T.sent), dept: t(nextName!) })}
+                    {...inSets(setsReady, T.ready, t('{n} sent to {dept}', { n: formatNumber(T.sent), dept: t(nextName!) }))}
                   />
                 </>
               ) : (
@@ -364,18 +389,27 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                             <p className="flex flex-wrap items-center gap-2 text-label text-ink">
                               {a.workType === 'OUTSOURCE' ? (a.companyName ?? t('Outsourced')) : (a.employeeName ?? t('No specific worker'))}
                               {a.workType === 'OUTSOURCE' && <Badge tone="production">{t('Outsourced')}</Badge>}
+                              {a.jobWorkTypeName && <Badge tone="fabric">{a.jobWorkTypeName}</Badge>}
                             </p>
                             <p className="text-caption text-ink-muted">
                               {a.employeeCode ? `${a.employeeCode} · ` : ''}
                               {t(a.workType === 'OUTSOURCE' ? 'Sent {date}' : 'Given {date}', { date: formatDateTime(a.assignedAt) })}
                               {a.createdBy ? ` · ${a.createdBy}` : ''}
                             </p>
+                            {a.fromAssignmentId != null && (
+                              <p className="text-caption text-ink-muted">{t('After: {work}', { work: worksBefore(a) })}</p>
+                            )}
                           </TD>
                           <TD className="whitespace-nowrap">
                             {t(a.item)} {a.size}
                           </TD>
                           <TD className="tabular text-right">{formatNumber(a.assignedQty)}</TD>
-                          <TD className="tabular text-right">{formatNumber(a.completedQty)}</TD>
+                          <TD className="tabular text-right">
+                            {formatNumber(a.completedQty)}
+                            {(a.reassignedQty ?? 0) > 0 && (
+                              <span className="block whitespace-nowrap text-caption text-ink-muted">{t('{n} went for more work', { n: formatNumber(a.reassignedQty!) })}</span>
+                            )}
+                          </TD>
                           <TD className={cn('tabular text-right', a.rejectedQty > 0 && 'text-danger')}>{formatNumber(a.rejectedQty)}</TD>
                           <TD className="tabular text-right">
                             {a.openQty > 0 ? (
@@ -385,6 +419,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                             )}
                           </TD>
                           <TD className="whitespace-nowrap text-right">
+                            <div className="flex items-center justify-end gap-2">
                             {canEdit && (
                               <IconButton
                                 label={t('Edit {name}, {item} {size}', {
@@ -400,6 +435,17 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                                 <Pencil size={16} strokeWidth={1.8} />
                               </IconButton>
                             )}
+                            <div className="flex flex-col items-stretch gap-2 empty:hidden">
+                            {canEdit && toAssign.some((l) => l.fromAssignmentId === a.assignmentId) && (
+                              <Button
+                                size="sm"
+                                onClick={() => open('assign', a)}
+                                aria-label={t('More work for {item} {size}', { item: t(a.item), size: a.size ?? '' }).trim()}
+                              >
+                                <Repeat2 aria-hidden size={16} strokeWidth={1.8} />
+                                {t('More work')}
+                              </Button>
+                            )}
                             {canEdit && a.openQty > 0 && (
                               <Button
                                 size="sm"
@@ -414,6 +460,8 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                                 {t('Record work')}
                               </Button>
                             )}
+                            </div>
+                            </div>
                           </TD>
                         </TR>
                       ))}
@@ -426,7 +474,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
             {finishing && (
               <FinishingSetsCard
                 productCode={current.productCode}
-                items={current.product.items ?? ITEMS}
+                items={items}
                 sets={sets.loading ? null : sets.data}
                 error={sets.error}
                 canEdit={canEdit}
@@ -444,64 +492,79 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                   message={t('Pieces appear here once {dept} sends them.', { dept: t(prevName) })}
                 />
               ) : (
-                <Table label={t('{dept} by item and size', { dept: t(name) })} className="mt-3">
-                  <THead>
-                    <tr>
-                      <TH>{t('Item')}</TH>
-                      <TH>{t('Size')}</TH>
-                      <TH className="text-right">{t('To receive')}</TH>
-                      <TH className="text-right">{t('Received')}</TH>
-                      {config.usesWorkers ? (
-                        <>
-                          <TH className="text-right">{t('Not assigned')}</TH>
-                          <TH className="text-right">{t(W.withWorkers)}</TH>
-                          <TH className="text-right">{t('Finished')}</TH>
-                        </>
-                      ) : (
-                        <>
-                          <TH className="text-right">{t('Waiting')}</TH>
-                          <TH className="text-right">{t('Packed')}</TH>
-                        </>
-                      )}
-                      <TH className="text-right">{t('Rejected')}</TH>
-                      {config.usesWorkers && (
-                        <>
-                          <TH className="text-right">{t('Sent')}</TH>
-                          <TH className="text-right">{t('Ready to send')}</TH>
-                        </>
-                      )}
-                    </tr>
-                  </THead>
-                  <TBody>
-                    {active.map((l) => (
-                      <TR key={l.key}>
-                        <TD>{t(l.item)}</TD>
-                        <TD className="whitespace-nowrap">{l.size ?? <span className="text-ink-muted">–</span>}</TD>
-                        {num(l.toReceive, l.toReceive > 0 ? 'font-semibold text-warning' : undefined)}
-                        {num(l.received)}
-                        {config.usesWorkers ? (
-                          <>
-                            {num(l.notAssigned)}
-                            {num(l.withWorkers)}
-                            {num(l.done)}
-                          </>
-                        ) : (
-                          <>
-                            {num(l.waiting)}
-                            {num(l.done, 'font-semibold text-ink')}
-                          </>
-                        )}
-                        {num(l.rejected, l.rejected > 0 ? 'text-danger' : undefined)}
-                        {config.usesWorkers && (
-                          <>
-                            {num(l.sent)}
-                            {num(l.ready, l.ready > 0 ? 'font-semibold text-ink' : undefined)}
-                          </>
-                        )}
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
+                <div className="flex flex-col gap-4 px-4 pb-5 pt-3 sm:px-6">
+                  {ITEMS.map((item) => {
+                    const own = active.filter((l) => l.item === item);
+                    if (own.length === 0) return null;
+                    const sum = (pick: (l: (typeof own)[number]) => number) => formatNumber(own.reduce((x, l) => x + pick(l), 0));
+                    return (
+                      <section key={item} aria-label={t(item)} className="rounded-md border border-border">
+                        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2">
+                          <h3 className="text-heading text-ink">{t(item)}</h3>
+                          <p className="tabular text-label text-ink">
+                            {t('{a} of {b} received', { a: sum((l) => l.received), b: sum((l) => l.received + l.toReceive) })}
+                          </p>
+                        </div>
+                        <Table label={t('{item} by size', { item: t(item) })}>
+                          <THead>
+                            <tr>
+                              {itemHasSize(item) && <TH>{t('Size')}</TH>}
+                              <TH className="text-right">{t('To receive')}</TH>
+                              <TH className="text-right">{t('Received')}</TH>
+                              {config.usesWorkers ? (
+                                <>
+                                  <TH className="text-right">{t('Not assigned')}</TH>
+                                  <TH className="text-right">{t(W.withWorkers)}</TH>
+                                  <TH className="text-right">{t('Finished')}</TH>
+                                </>
+                              ) : (
+                                <>
+                                  <TH className="text-right">{t('Waiting')}</TH>
+                                  <TH className="text-right">{t('Packed')}</TH>
+                                </>
+                              )}
+                              <TH className="text-right">{t('Rejected')}</TH>
+                              {config.usesWorkers && (
+                                <>
+                                  <TH className="text-right">{t('Sent')}</TH>
+                                  <TH className="text-right">{t('Ready to send')}</TH>
+                                </>
+                              )}
+                            </tr>
+                          </THead>
+                          <TBody>
+                            {own.map((l) => (
+                              <TR key={l.key}>
+                                {itemHasSize(item) && <TD className="whitespace-nowrap text-label text-ink">{l.size ?? <span className="text-ink-muted">{t('No size')}</span>}</TD>}
+                                {num(l.toReceive, l.toReceive > 0 ? 'font-semibold text-warning' : undefined)}
+                                {num(l.received)}
+                                {config.usesWorkers ? (
+                                  <>
+                                    {num(l.notAssigned)}
+                                    {num(l.withWorkers)}
+                                    {num(l.done)}
+                                  </>
+                                ) : (
+                                  <>
+                                    {num(l.waiting)}
+                                    {num(l.done, 'font-semibold text-ink')}
+                                  </>
+                                )}
+                                {num(l.rejected, l.rejected > 0 ? 'text-danger' : undefined)}
+                                {config.usesWorkers && (
+                                  <>
+                                    {num(l.sent)}
+                                    {num(l.ready, l.ready > 0 ? 'font-semibold text-ink' : undefined)}
+                                  </>
+                                )}
+                              </TR>
+                            ))}
+                          </TBody>
+                        </Table>
+                      </section>
+                    );
+                  })}
+                </div>
               )}
             </Card>
 
@@ -533,6 +596,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                             {h.qty != null && (
                               <span className="tabular">· {tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>
                             )}
+                            {h.jobWorkTypeName && <span className="text-ink-muted">· {h.jobWorkTypeName}</span>}
                             {(h.companyName ?? h.worker) && <span className="text-ink-muted">· {h.companyName ?? h.worker}</span>}
                           </p>
                           {h.reason && <p className="mt-0.5 text-caption text-danger">{h.reason}</p>}
@@ -614,6 +678,11 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       config={config}
                       productCode={current.productCode}
                       lines={toAssign}
+                      startWith={drawer.kind === 'assign' && drawer.assignment ? { key: sourceKey(drawer.assignment.assignmentId), outsource: drawer.assignment.workType === 'OUTSOURCE' } : null}
+                      jobTypes={jobTypes.data}
+                      jobTypesError={jobTypes.error}
+                      onTypeAdded={() => void jobTypes.reload()}
+                      companies={[...new Set(current.assignments.flatMap((a) => (a.companyName ? [a.companyName] : [])))]}
                       onClose={close}
                       onSaved={(n, worker) =>
                         worker

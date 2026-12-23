@@ -21,6 +21,7 @@ import type {
   Fabric,
   HistoryEntry,
   Item,
+  JobWorkType,
   Overview,
   ProductChanges,
   ProductDetail,
@@ -143,6 +144,17 @@ const enc = encodeURIComponent;
 const PRODUCTS_PAGE_SIZE = 100;
 
 type DeptPath = DeptConfig['path'];
+/** Job Work: the kind of work, and the finished assignment the pieces come from (more work on the same pieces). */
+export interface JobWorkExtras {
+  jobWorkTypeId?: number;
+  fromAssignmentId?: number;
+}
+export interface OutsourceBody extends JobWorkExtras {
+  item: string;
+  size?: string;
+  companyName: string;
+  qty: number;
+}
 /** Every department keeps its own history. */
 const HISTORY_PATHS = ['raw-material', 'cutting', 'stitching', 'job-work', 'finishing'];
 
@@ -313,6 +325,7 @@ export const api = {
         assignmentId: Number(a.assignmentId),
         employeeId: a.employeeId == null ? null : Number(a.employeeId),
         workType: a.workType ?? ('IN_HOUSE' as const),
+        fromAssignmentId: a.fromAssignmentId == null ? null : Number(a.fromAssignmentId),
       })),
     };
   },
@@ -347,12 +360,12 @@ export const api = {
   assignPieces: (
     productCode: string,
     stagePath: string,
-    body: { item: string; size?: string; employeeId?: number; qty: number },
+    body: { item: string; size?: string; employeeId?: number; qty: number } & JobWorkExtras,
     requestKey: string,
-  ) => post<unknown>(`/${stagePath}/${enc(productCode)}/assignments`, body, { 'Idempotency-Key': requestKey }),
+  ) => post<unknown>(`/${stagePath}/${enc(productCode)}/assignments`, { ...body }, { 'Idempotency-Key': requestKey }),
   /** Job Work, Outsource: pieces of one item and size sent to an outside company. */
-  outsourcePieces: (productCode: string, body: { item: string; size?: string; companyName: string; qty: number }, requestKey: string) =>
-    post<unknown>(`/job-work/${enc(productCode)}/outsource`, body, { 'Idempotency-Key': requestKey }),
+  outsourcePieces: (productCode: string, body: OutsourceBody, requestKey: string) =>
+    post<unknown>(`/job-work/${enc(productCode)}/outsource`, { ...body }, { 'Idempotency-Key': requestKey }),
   /**
    * Correct a recorded entry (send the new value, not the difference; 0 cancels it).
    * `path` comes from correctionPath() in lib/corrections.ts.
@@ -371,6 +384,21 @@ export const api = {
   listEmployees: async (type: EmployeeType) => {
     const r = await get<{ employees: Employee[] }>(`/employees?type=${type}`);
     return r.employees.map((e) => ({ ...e, employeeId: Number(e.employeeId), isActive: Boolean(e.isActive) }));
+  },
+  /** Kinds of job work (Embroidery, Handwork, …). null when the backend does not have them yet. */
+  jobWorkTypes: async (): Promise<JobWorkType[] | null> => {
+    try {
+      const r = await get<{ types?: JobWorkType[] }>('/job-work/types');
+      if (!Array.isArray(r.types)) throw new ApiError(0, 'The server sent job work types this app cannot read.');
+      return r.types.map((x) => ({ typeId: Number(x.typeId), name: x.name }));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  createJobWorkType: async (name: string): Promise<JobWorkType> => {
+    const { type } = await post<{ type: JobWorkType }>('/job-work/types', { name });
+    return { typeId: Number(type.typeId), name: type.name };
   },
   createEmployee: async (body: { employeeName: string; employeeCode?: string; employeeType: EmployeeType }) => {
     const r = await post<{ employee: Employee }>('/employees', body);

@@ -186,6 +186,7 @@ export const HistoryReport = ({
                         <span className="tabular">· {h.part === 'Kali' ? tn(t, h.qty, '{n} set', '{n} sets', { n: formatNumber(h.qty) }) : tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>
                       )}
                       {h.meters != null && <span className="tabular">· {formatMeters(h.meters)}</span>}
+                      {h.jobWorkTypeName && <span className="text-ink-muted">· {h.jobWorkTypeName}</span>}
                       {h.worker && <span className="text-ink-muted">· {h.worker}</span>}
                     </p>
                     {h.reason && <p className="mt-0.5 text-caption text-danger">{h.reason}</p>}

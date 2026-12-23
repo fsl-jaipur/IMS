@@ -1,4 +1,4 @@
-import { ITEMS } from './constants';
+import { ITEMS, itemHasSize } from './constants';
 import { MAX, WHOLE, lineKey, msg, type LineKey, type Msg } from './cutting';
 import type { DepartmentDetail, DeptRow, EmployeeType, Item, RejectEntry, Size, StageCode } from './types';
 
@@ -119,6 +119,19 @@ export const deptSummary = (config: DeptConfig, d: Pick<DepartmentDetail, 'summa
   const keysToSum: (keyof DeptTotals)[] = ['toReceive', 'received', 'notAssigned', 'withWorkers', 'waiting', 'done', 'rejected', 'sent', 'ready'];
   const totals = Object.fromEntries(keysToSum.map((k) => [k, lines.reduce((t, l) => t + l[k], 0)])) as DeptTotals;
   return { lines, totals };
+};
+
+/**
+ * Full sets inside some pieces, as Cutting counts them: 1 Top + 1 Bottom of the same size + 1 Dupatta.
+ * `items` = the product's own items; one that has no pieces makes it 0.
+ */
+export const fullSetsIn = (lines: DeptLine[], items: Item[], pick: (l: DeptLine) => number): number => {
+  const at = (item: Item, size: Size | null) => lines.filter((l) => l.item === item && l.size === size).reduce((t, l) => t + pick(l), 0);
+  const sized = items.filter(itemHasSize);
+  const sizes = [...new Set(lines.filter((l) => itemHasSize(l.item)).map((l) => l.size))];
+  const pairs = sizes.reduce((t, size) => t + Math.min(...sized.map((i) => at(i, size))), 0);
+  const single = items.filter((i) => !itemHasSize(i)).map((i) => at(i, null));
+  return items.length === 0 ? 0 : Math.min(...(sized.length > 0 ? [pairs] : []), ...single);
 };
 
 export interface KaliSets {

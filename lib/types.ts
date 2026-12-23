@@ -239,6 +239,21 @@ export interface Assignment {
   /** Outsource only. */
   companyName?: string | null;
   createdBy?: string | null;
+  /** Job Work: what is done on the pieces (Embroidery, Handwork, …). null on entries from before types existed. */
+  jobWorkTypeId?: number | null;
+  jobWorkTypeName?: string | null;
+  /** More work: these pieces came from this finished assignment. */
+  fromAssignmentId?: number | null;
+  /** Finished pieces of this assignment that went for more work. */
+  reassignedQty?: number;
+  /** Finished pieces still here that can go for more work. */
+  availableToReassign?: number;
+}
+
+/** GET /job-work/types: the kinds of job work, in the order they are offered. */
+export interface JobWorkType {
+  typeId: number;
+  name: string;
 }
 
 export type WorkType = 'IN_HOUSE' | 'OUTSOURCE';
@@ -266,6 +281,8 @@ export interface HistoryEntry {
   companyName?: string | null;
   /** Cutting → Stitching: every line of one handover has the same id. */
   handoverId?: string | null;
+  /** Job Work: Embroidery, Handwork, … */
+  jobWorkTypeName?: string | null;
 }
 
 export interface ProductInfo {

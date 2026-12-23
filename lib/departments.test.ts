@@ -3,6 +3,7 @@ import { validateQtyLines } from './cutting';
 import {
   DEPARTMENTS,
   deptSummary,
+  fullSetsIn,
   kaliSets,
   maxBy,
   rejectable,
@@ -84,6 +85,27 @@ describe('deptSummary', () => {
     });
     expect(s.totals).toMatchObject({ toReceive: 5, received: 45, waiting: 14, done: 30, rejected: 1, ready: 0 });
     expect(maxBy(s.lines, (l) => l.waiting)).toEqual({ 'Top|M': 14 });
+  });
+});
+
+describe('fullSetsIn', () => {
+  const lines = (dupattas: number) =>
+    deptSummary(DEPARTMENTS.STITCHING, {
+      summary: [],
+      incoming: [sent('Top', 'M', 9, 0), sent('Top', 'L', 7, 0), sent('Bottom', 'M', 9, 0), sent('Bottom', 'L', 7, 0), sent('Dupatta', null, dupattas, 0)],
+      assignments: [],
+    }).lines;
+  it('counts sets the way Cutting does: 48 pieces are 16 sets', () => {
+    expect(lines(16).reduce((t, l) => t + l.toReceive, 0)).toBe(48);
+    expect(fullSetsIn(lines(16), ['Top', 'Bottom', 'Dupatta'], (l) => l.toReceive)).toBe(16);
+    expect(fullSetsIn(lines(5), ['Top', 'Bottom', 'Dupatta'], (l) => l.toReceive)).toBe(5);
+    expect(fullSetsIn(lines(5), ['Top', 'Bottom'], (l) => l.toReceive)).toBe(16);
+  });
+  it('is 0 when an item of the product is missing, and matches sizes', () => {
+    const uneven = deptSummary(DEPARTMENTS.STITCHING, { summary: [], incoming: [sent('Top', 'M', 5, 0), sent('Bottom', 'L', 5, 0)], assignments: [] }).lines;
+    expect(fullSetsIn(uneven, ['Top', 'Bottom'], (l) => l.toReceive)).toBe(0);
+    expect(fullSetsIn([], ['Top', 'Bottom', 'Dupatta'], (l) => l.toReceive)).toBe(0);
+    expect(fullSetsIn(uneven, ['Top', 'Bottom', 'Dupatta'], (l) => l.toReceive)).toBe(0);
   });
 });
 

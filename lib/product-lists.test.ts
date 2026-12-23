@@ -32,10 +32,10 @@ describe('the line under each product', () => {
     expect(cuttingNote({ ...cutting, fabricNotYetReceived: false })).toEqual({ key: '{n} sets ready to send', vars: { n: 46 } });
     expect(cuttingNote({ ...cutting, fabricNotYetReceived: false, readyToSend: 0, sentToStitching: 84 })).toEqual({ key: '{n} sets sent', vars: { n: 84 } });
     expect(cuttingNote({ ...cutting, fabricNotYetReceived: false, readyToSend: 0, complete: 0 })).toEqual({ key: 'No full set yet' });
-    expect(piecesNote(pieces).key).toBe('{n} to receive');
-    expect(piecesNote({ ...pieces, notYetReceived: 0 })).toEqual({ key: '{n} ready to send', vars: { n: 20 } });
-    expect(piecesNote({ ...pieces, notYetReceived: 0, doneNotSent: 0 })).toEqual({ key: '{n} not done yet', vars: { n: 35 } });
-    expect(piecesNote({ ...pieces, notYetReceived: 0, doneNotSent: 0, notYetDone: 0 })).toEqual({ key: '{n} sent on', vars: { n: 40 } });
-    expect(finishingNote({ ...finishing, notYetReceived: 0, notYetDone: 0 })).toEqual({ key: '{n} packed', vars: { n: 80 } });
+    expect(piecesNote(pieces).key).toBe('{n} pcs to receive');
+    expect(piecesNote({ ...pieces, notYetReceived: 0 })).toEqual({ key: '{n} pcs ready to send', vars: { n: 20 } });
+    expect(piecesNote({ ...pieces, notYetReceived: 0, doneNotSent: 0 })).toEqual({ key: '{n} pcs not done yet', vars: { n: 35 } });
+    expect(piecesNote({ ...pieces, notYetReceived: 0, doneNotSent: 0, notYetDone: 0 })).toEqual({ key: '{n} pcs sent on', vars: { n: 40 } });
+    expect(finishingNote({ ...finishing, notYetReceived: 0, notYetDone: 0 })).toEqual({ key: '{n} pcs packed', vars: { n: 80 } });
   });
 });

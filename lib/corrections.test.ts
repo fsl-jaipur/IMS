@@ -20,6 +20,7 @@ describe('correctionBody', () => {
     expect(correctionBody({ valueKey: 'qty', value: 12, employeeId: 3 })).toEqual({ qty: 12, employeeId: 3 });
     expect(correctionBody({ valueKey: 'qty', value: 5, employeeId: null })).toEqual({ qty: 5, employeeId: null });
     expect(correctionBody({ valueKey: 'qty', value: 6, companyName: ' ABC ' })).toEqual({ qty: 6, companyName: 'ABC' });
+    expect(correctionBody({ valueKey: 'qty', value: 6, companyName: 'ABC', jobWorkTypeId: 3 })).toEqual({ qty: 6, companyName: 'ABC', jobWorkTypeId: 3 });
     expect(correctionBody({ valueKey: 'quantity', value: 0 })).toEqual({ quantity: 0 });
   });
   it('sends only one of qty and meters, and leaves out an empty reason', () => {

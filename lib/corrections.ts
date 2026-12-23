@@ -67,6 +67,8 @@ export interface CorrectionInput {
   companyName?: string;
   /** Assignment: the worker it stays with (null = Job Work without a named worker). */
   employeeId?: number | null;
+  /** Job Work: the type of work, only when it was changed. */
+  jobWorkTypeId?: number;
 }
 
 /**
@@ -77,6 +79,7 @@ export const correctionBody = (c: CorrectionInput): Record<string, unknown> => (
   [c.valueKey]: c.value,
   ...(c.employeeId !== undefined ? { employeeId: c.employeeId } : {}),
   ...(c.companyName !== undefined ? { companyName: c.companyName.trim() } : {}),
+  ...(c.jobWorkTypeId !== undefined ? { jobWorkTypeId: c.jobWorkTypeId } : {}),
   ...(c.reason?.trim() ? { reason: c.reason.trim() } : {}),
 });
 

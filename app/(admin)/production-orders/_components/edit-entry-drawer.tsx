@@ -3,11 +3,12 @@
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
-import { Field, Input, describedBy } from '@/components/ui/field';
+import { Field, Input, Select, describedBy } from '@/components/ui/field';
 import { api, errorMessage } from '@/lib/api';
 import { checkCorrection, correctionBody } from '@/lib/corrections';
 import type { Msg } from '@/lib/cutting';
 import { useT } from '@/lib/i18n';
+import type { JobWorkType } from '@/lib/types';
 import { tm } from './msg';
 
 export interface EditTarget {
@@ -28,6 +29,8 @@ export interface EditTarget {
   companyName?: string | null;
   /** Assignment: its worker, sent along unchanged (null = no named worker). */
   employeeId?: number | null;
+  /** Job Work: the kinds of work, and the one recorded (null = an entry from before there were types). */
+  jobType?: { types: JobWorkType[]; typeId: number | null };
   /** Pieces given to a worker or company cannot be set to 0. */
   noZero?: boolean;
 }
@@ -45,6 +48,8 @@ export const EditEntryDrawer = ({ open, target, onClose, onSaved }: EditEntryDra
   const [value, setValue] = useState(target ? String(target.current) : '');
   const [reason, setReason] = useState(target?.reason ?? '');
   const [company, setCompany] = useState(target?.companyName ?? '');
+  const recordedType = target?.jobType?.typeId != null ? String(target.jobType.typeId) : '';
+  const [typeId, setTypeId] = useState(recordedType);
   const [errors, setErrors] = useState<Partial<Record<'value' | 'reason' | 'company', Msg>>>({});
   const [formError, setFormError] = useState<unknown>(null);
   const [saving, setSaving] = useState(false);
@@ -71,7 +76,8 @@ export const EditEntryDrawer = ({ open, target, onClose, onSaved }: EditEntryDra
     const changed =
       check.value !== target.current ||
       (hasReason && reason.trim() !== '' && reason.trim() !== (target.reason ?? '')) ||
-      (hasCompany && company.trim() !== (target.companyName ?? ''));
+      (hasCompany && company.trim() !== (target.companyName ?? '')) ||
+      typeId !== recordedType;
     if (!changed) {
       onClose();
       return;
@@ -82,6 +88,7 @@ export const EditEntryDrawer = ({ open, target, onClose, onSaved }: EditEntryDra
       ...(hasReason ? { reason } : {}),
       ...(hasCompany ? { companyName: company } : {}),
       ...(target.employeeId !== undefined ? { employeeId: target.employeeId } : {}),
+      ...(typeId !== recordedType ? { jobWorkTypeId: Number(typeId) } : {}),
     });
     setSaving(true);
     setFormError(null);
@@ -137,6 +144,20 @@ export const EditEntryDrawer = ({ open, target, onClose, onSaved }: EditEntryDra
             }}
           />
         </Field>
+
+        {target.jobType && (
+          <Field id="edit-job-type" label={t('Type of work')}>
+            <Select id="edit-job-type" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+              {/* A recorded type can be changed, not removed. */}
+              {!recordedType && <option value="">{t('Not recorded')}</option>}
+              {target.jobType.types.map((x) => (
+                <option key={x.typeId} value={String(x.typeId)}>
+                  {x.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
 
         {hasCompany && (
           <Field id="edit-company" label={t('Company name')} required error={tm(t, errors.company)}>

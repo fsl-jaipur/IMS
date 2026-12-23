@@ -83,13 +83,13 @@ export const cuttingNote = (p: CuttingListed): Msg => {
   return p.complete > 0 ? msg('{n} sets sent', { n: p.sentToStitching }) : msg('No full set yet');
 };
 export const piecesNote = (p: PiecesListed): Msg => {
-  if (p.notYetReceived > 0) return msg('{n} to receive', { n: p.notYetReceived });
-  if (p.doneNotSent > 0) return msg('{n} ready to send', { n: p.doneNotSent });
-  if (p.notYetDone > 0) return msg('{n} not done yet', { n: p.notYetDone });
-  return msg('{n} sent on', { n: p.transferred });
+  if (p.notYetReceived > 0) return msg('{n} pcs to receive', { n: p.notYetReceived });
+  if (p.doneNotSent > 0) return msg('{n} pcs ready to send', { n: p.doneNotSent });
+  if (p.notYetDone > 0) return msg('{n} pcs not done yet', { n: p.notYetDone });
+  return msg('{n} pcs sent on', { n: p.transferred });
 };
 export const finishingNote = (p: FinishingListed): Msg => {
-  if (p.notYetReceived > 0) return msg('{n} to receive', { n: p.notYetReceived });
-  if (p.notYetDone > 0) return msg('{n} not done yet', { n: p.notYetDone });
-  return msg('{n} packed', { n: p.packedReady });
+  if (p.notYetReceived > 0) return msg('{n} pcs to receive', { n: p.notYetReceived });
+  if (p.notYetDone > 0) return msg('{n} pcs not done yet', { n: p.notYetDone });
+  return msg('{n} pcs packed', { n: p.packedReady });
 };
