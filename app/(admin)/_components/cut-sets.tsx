@@ -8,8 +8,8 @@ import { useT } from '@/lib/i18n';
 import type { Overview } from '@/lib/types';
 import { HEAD, Panel, TOTAL_ROW } from './panel';
 
-/** Parts cut per item, all sizes together, and the complete sets they make. */
-export const CutSets = ({ parts, sets }: { parts: Overview['cutByPart']; sets: Overview['cutSets'] }) => {
+/** Parts cut per item, how many of each item they complete, and the full sets (from the backend: items are never added up). */
+export const CutSets = ({ parts, sets, full }: { parts: Overview['cutByPart']; sets: Overview['cutSets']; full: Overview['cutFullSets'] }) => {
   const t = useT();
   const rows = ITEMS.map((item) => {
     const own = parts.filter((p) => p.item === item && (p.cut + p.rejected > 0 || !p.isLining));
@@ -17,10 +17,8 @@ export const CutSets = ({ parts, sets }: { parts: Overview['cutByPart']; sets: O
     return { item, own, sets: s?.sets ?? 0, sent: s?.sent ?? 0 };
   }).filter((r) => r.sets > 0 || r.own.some((p) => p.cut + p.rejected > 0));
 
-  const total = rows.reduce((a, r) => ({ sets: a.sets + r.sets, sent: a.sent + r.sent }), { sets: 0, sent: 0 });
-
   const describe = (p: (typeof parts)[number]) => {
-    const name = p.isLining ? t('Lining') : t(p.part);
+    const name = p.isLining ? t('Lining') : p.part === 'Kali' ? t('Kali (sets)') : t(p.part);
     let s = `${name} ${formatNumber(p.cut)}`;
     if (p.rejected > 0) s += ` (${t('{n} rejected', { n: formatNumber(p.rejected) })})`;
     if (p.isLining) s += `, ${t('for {n} styles', { n: p.stylesNeedingIt })}`;
@@ -28,12 +26,12 @@ export const CutSets = ({ parts, sets }: { parts: Overview['cutByPart']; sets: O
   };
 
   return (
-    <Panel title={t('Cut sets')} note={t('A set needs one of each part')}>
+    <Panel title={t('Cut sets')} note={t('A full set is 1 Top + 1 Bottom of the same size + 1 Dupatta')}>
       <Table label={t('Cut sets')}>
           <THead>
             <TR>
               <TH className={HEAD}>{t('Item and parts cut')}</TH>
-              <TH className={cn(HEAD, 'text-right')}>{t('Sets')}</TH>
+              <TH className={cn(HEAD, 'text-right')}>{t('Complete')}</TH>
               <TH className={cn(HEAD, 'text-right')}>{t('Sent')}</TH>
               <TH className={cn(HEAD, 'text-right')}>{t('Not sent')}</TH>
             </TR>
@@ -56,13 +54,13 @@ export const CutSets = ({ parts, sets }: { parts: Overview['cutByPart']; sets: O
               </TR>
             ))}
           </TBody>
-          {rows.length > 0 && (
+          {rows.length > 0 && full && (
             <tfoot>
               <TR className={TOTAL_ROW}>
-                <TD>{t('Total')}</TD>
-                <TD className="tabular text-right">{formatNumber(total.sets)}</TD>
-                <TD className="tabular text-right">{formatNumber(total.sent)}</TD>
-                <TD className="tabular text-right">{formatNumber(Math.max(0, total.sets - total.sent))}</TD>
+                <TD>{t('Full sets')}</TD>
+                <TD className="tabular text-right">{formatNumber(full.complete)}</TD>
+                <TD className="tabular text-right">{formatNumber(full.sentToStitching)}</TD>
+                <TD className="tabular text-right">{formatNumber(full.readyToSend)}</TD>
               </TR>
             </tfoot>
           )}

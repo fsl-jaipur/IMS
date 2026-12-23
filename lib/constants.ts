@@ -19,7 +19,7 @@ export const PARTS: { part: Part; item: Item; lining: boolean }[] = [
   { part: 'Front', item: 'Top', lining: false },
   { part: 'Back', item: 'Top', lining: false },
   { part: 'Sleeves', item: 'Top', lining: false },
-  // Only when the product has Kali; counted in sets of `kaliPerTop` pieces.
+  // Only when the product has Kali; counted in sets (1 set = `kaliPerTop` pieces = one Top).
   { part: 'Kali', item: 'Top', lining: false },
   { part: 'Top lining', item: 'Top', lining: true },
   { part: 'Bottom', item: 'Bottom', lining: false },

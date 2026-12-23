@@ -72,6 +72,7 @@ const answer = () => ({
     ],
     receipts: [{ id: '501', item: 'Top', quantity: 60, unit: 'METERS', receivedAt: '2026-12-22T13:05:16.000Z', receivedBy: 'a@b.c' }],
   },
+  fullSets: { complete: 9, readyToSend: 4, sentToStitching: 5 },
   summary: [],
 });
 
@@ -87,7 +88,9 @@ describe('readCutting', () => {
     expect(top).toMatchObject({ sets: 12, sent: 8, ready: 4, rejected: 2 });
     expect(top.parts.map((p) => p.part)).toEqual(['Front', 'Top lining']);
     expect(dupatta).toMatchObject({ sets: 40, sent: 10, ready: 30, rejected: 1, sizes: [{ size: null, sets: 40 }] });
-    expect(d.totals).toEqual({ sets: 52, sent: 18, ready: 34, rejected: 3 });
+    // Full sets are the backend's own number, not 12 Tops + 40 Dupattas.
+    expect(d.fullSets).toEqual({ complete: 9, ready: 4, sent: 5 });
+    expect(d.rejected).toBe(3);
   });
   it('reads the fabric received, with numbers for ids', () => {
     const d = readCutting(answer())!;
@@ -102,6 +105,7 @@ describe('readCutting', () => {
     expect(readCutting(null)).toBeNull();
     expect(readCutting({ productCode: 'K-1' })).toBeNull();
     expect(readCutting({ ...answer(), dupatta: { cut: 4 } })).toBeNull();
+    expect(readCutting({ ...answer(), fullSets: undefined })).toBeNull();
     const unknownPart = answer();
     unknownPart.top.sizes[0].cut = { Collar: 4 };
     expect(readCutting(unknownPart)).toBeNull();
@@ -112,13 +116,13 @@ describe('readCutting', () => {
 
 describe('shortParts', () => {
   it('names the parts holding a size back', () => {
-    expect(shortParts({ Front: 10, Back: 9, Sleeves: 12 }, ['Front', 'Back', 'Sleeves'], 0)).toEqual(['Back']);
-    expect(shortParts({ Front: 10, Back: 10 }, ['Front', 'Back'], 0)).toEqual([]);
-    expect(shortParts({ Front: 5 }, ['Front', 'Back'], 0)).toEqual(['Back']);
+    expect(shortParts({ Front: 10, Back: 9, Sleeves: 12 }, ['Front', 'Back', 'Sleeves'])).toEqual(['Back']);
+    expect(shortParts({ Front: 10, Back: 10 }, ['Front', 'Back'])).toEqual([]);
+    expect(shortParts({ Front: 5 }, ['Front', 'Back'])).toEqual(['Back']);
   });
-  it('counts Kali in sets, not pieces', () => {
-    // 170 pieces, 16 per Top = 10 sets, fewer than the 12 of every other part.
-    expect(shortParts({ Front: 12, Back: 12, Kali: 170 }, ['Front', 'Back', 'Kali'], 16)).toEqual(['Kali']);
+  it('compares Kali as it is: it is counted in sets, one per Top', () => {
+    expect(shortParts({ Front: 29, Back: 28, Kali: 29 }, ['Front', 'Back', 'Kali'])).toEqual(['Back']);
+    expect(shortParts({ Front: 12, Back: 12, Kali: 10 }, ['Front', 'Back', 'Kali'])).toEqual(['Kali']);
   });
 });
 
@@ -242,16 +246,16 @@ describe('Kali', () => {
     expect(partsFor(kali, 'Top')).toEqual(['Front', 'Back', 'Sleeves', 'Kali']);
     expect(partsFor(noLining, 'Top')).toEqual(['Front', 'Back', 'Sleeves']);
   });
-  it('sends Kali as single pieces', () => {
+  it('sends Kali sets exactly as typed', () => {
     const r = validateCutting(
       form((f) => {
-        f.cut[cutKey('Kali', 'M')] = '160';
+        f.cut[cutKey('Kali', 'M')] = '29';
       }),
       bundles,
       partsFor(kali, 'Top'),
       SIZES,
     );
-    expect(r.body?.parts).toEqual([{ part: 'Kali', size: 'M', cutQty: 160, rejectedQty: 0 }]);
+    expect(r.body?.parts).toEqual([{ part: 'Kali', size: 'M', cutQty: 29, rejectedQty: 0 }]);
   });
 });
 

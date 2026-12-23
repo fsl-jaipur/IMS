@@ -41,11 +41,11 @@ after a refresh.
 | Route        | Who                         | What you can do |
 | ------------ | --------------------------- | --------------- |
 | `/login`     | everyone                    | Log in with email and password. |
-| `/`          | Admin                       | Live dashboard: fabric left, parts cut and complete sets, pieces per size, pieces in each department, tailors' assigned / done / open pieces, packed & ready, rejections with reasons, pieces sent but not yet received. Pick a product to follow just that one. Updates by itself when any department saves an entry. |
+| `/`          | Admin                       | Live dashboard: fabric left, parts cut and full sets, pieces per size, pieces in each department, tailors' assigned / done / open pieces, packed & ready, rejections with reasons, pieces sent but not yet received. Pick a product to follow just that one. Updates by itself when any department saves an entry. |
 | `/products`  | Admin, Account manager | List and search products. Add a product with its Product ID, a photo (uploaded to Cloudinary by the backend) and whether its Top / Bottom has lining. Open a product to see its lining (changeable until that item is cut), fabric bundles, parts cut and each department's numbers per item and size; replace its photo. |
 | `/sizes`     | Admin                       | Sizes used from Cutting on: add a size (added after the others), hide or show one. A size with pieces still in production cannot be hidden. |
 | `/fabric-rolls` | Admin, Account manager   | Raw material (the Account manager's only department): fabric received, used in cutting and left, per product and per bundle (Top, Bottom, Dupatta), with "Running low" flags. **Receive fabric** records a delivery for one product: meters per bundle and a bundle number (rejections are recorded later, as pieces, in the departments). A second delivery of the same bundle adds to it. Updates by itself when Cutting uses fabric. |
-| `/production-orders` | everyone (record: Admin and that department's manager) | Departments, one tab each; every manager sees only their own department, with no tabs, and its log with the edit buttons. Pick a product on the left. **Cutting**: fabric left per bundle; parts cut and complete sets (the part with the fewest pieces is marked); **Record cutting** (good pieces per part and size, fabric used, rejected pieces with a reason); **Send to Stitching** (complete sets, per size). **Stitching / Job Work**: **Receive pieces** (never more than the previous department sent), **Assign** them to a tailor / worker (a new worker can be added on the spot; Job Work may leave the worker empty), **Record work** per worker (finished + rejected with a reason), **Reject pieces** not given out, **Send on**. **Finishing**: receive, reject, **Mark finished & packed**, then **Form sets** (one of each item in the same size) and **Pack bundles** (one set of every size). Each tab shows totals, a table per item and size, and the latest entries. |
+| `/production-orders` | everyone (record: Admin and that department's manager) | Departments, one tab each; every manager sees only their own department, with no tabs, and its log with the edit buttons. Pick a product on the left. **Cutting**: fabric left per bundle; parts cut and complete sets (the part with the fewest pieces is marked); **Record cutting** (good pieces per part and size, fabric used, rejected pieces with a reason); **Send to Stitching** (full sets only, per size: the app works out the Tops, Bottoms and Dupattas and counts what is already there). **Stitching / Job Work**: **Receive pieces** (never more than the previous department sent), **Assign** them to a tailor / worker (a new worker can be added on the spot; Job Work may leave the worker empty), **Record work** per worker (finished + rejected with a reason), **Reject pieces** not given out, **Send on**. **Finishing**: receive, reject, **Mark finished & packed**, then **Form sets** (one of each item in the same size) and **Pack bundles** (one set of every size). Each tab shows totals, a table per item and size, and the latest entries. |
 | `/managers`  | Admin                       | Create logins (name, email, mobile, role, password), change roles, reset passwords, remove (deactivate) with Undo, give access again. |
 | `/reports`   | Admin                       | **Rejections**: every rejection with its reason, worker and who recorded it, filtered by product, date range and department; totals, top reasons, **Download CSV** (opens in Excel, Hindi included). Updates by itself. **Product history**: pick a product to see everything recorded on it (up to the latest 1,000 entries), filtered by department or searched by worker, reason or size. The tab and product are kept in the link. |
 
@@ -54,10 +54,17 @@ The product list loads every page from the backend (100 products per page), so l
 Every manager who opens `/` or `/reports` is sent to their own department; pages they cannot use say so. The Account manager
 has Raw material and Products (without the other departments' numbers).
 
+## How sets are counted
+
+- Kali is entered and shown in sets: 1 set = the product's Kali per Top (pieces) = one Top.
+- A complete Top / Bottom has one of each part in one size; the part with the fewest decides.
+- A full set = 1 Top + 1 Bottom of the same size + 1 Dupatta. The backend sends it (`fullSets`); the app never adds the items up.
+- Only full sets can be sent to Stitching (`lib/send-sets.ts`). A whole handover can be cancelled from the Cutting log until Stitching receives any of it.
+
 ## Backend calls
 
 Each department screen calls only its own Swagger routes: `/raw-material`, `/cutting`, `/stitching`, `/job-work`, `/finishing`.
-The product list on the left comes from `GET /products` (the departments have no list of their own). A product's full
+The product list on the left is the department's own too (`GET /cutting/products`, …): only products that have reached it. A product's full
 history (Reports) is the five department histories put together.
 
 ## Language (English / हिंदी)

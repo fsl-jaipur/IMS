@@ -229,7 +229,9 @@ export const RejectionsReport = ({ codes, productCode, onProductChange }: Reject
                     <TD className="whitespace-nowrap">{r.part ? `${t(r.item ?? '')} · ${t(r.part)} ${r.size ?? ''}` : r.item ? `${t(r.item)} ${r.size ?? ''}` : '–'}</TD>
                     <TD className="tabular whitespace-nowrap text-right">
                       {r.pieces != null
-                        ? tn(t, r.pieces, '{n} piece', '{n} pieces', { n: formatNumber(r.pieces) })
+                        ? r.part === 'Kali'
+                          ? tn(t, r.pieces, '{n} set', '{n} sets', { n: formatNumber(r.pieces) })
+                          : tn(t, r.pieces, '{n} piece', '{n} pieces', { n: formatNumber(r.pieces) })
                         : r.meters != null
                           ? formatMeters(r.meters)
                           : '–'}

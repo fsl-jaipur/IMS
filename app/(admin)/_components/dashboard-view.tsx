@@ -116,7 +116,7 @@ const Dashboard = () => {
         </div>
 
         <div className="grid items-start gap-6 xl:grid-cols-2">
-          <CutSets parts={focus.cutByPart ?? []} sets={focus.cutSets ?? []} />
+          <CutSets parts={focus.cutByPart ?? []} sets={focus.cutSets ?? []} full={focus.cutFullSets} />
           <SizeTable rows={focus.bySize ?? []} />
         </div>
 

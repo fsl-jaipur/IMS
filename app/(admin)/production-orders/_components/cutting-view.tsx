@@ -1,6 +1,6 @@
 'use client';
 
-import { CloudOff, PackageCheck, PackageSearch, Pencil, RefreshCw, Scissors, Send } from 'lucide-react';
+import { CloudOff, PackageCheck, PackageSearch, Pencil, RefreshCw, Scissors, Send, Undo2 } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -21,21 +21,27 @@ import { fabricsAtCutting, partsFor, shortParts, type ItemCut } from '@/lib/cutt
 import { formatDateTime, formatMeters, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
+import { cuttingNote } from '@/lib/product-lists';
+import { canCancelHandover, canTakeBack, groupHandovers, piecesOf, planSets } from '@/lib/send-sets';
 import { productFabrics } from '@/lib/products';
 import type { HistoryEntry, Part } from '@/lib/types';
+import { tm } from './msg';
 import { ProductList, useSelectedProduct } from './product-list';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { balancesByFabric, CuttingMaterialCard, ReceiveAtCuttingDrawer } from './cutting-material';
 import { RecordCuttingDrawer } from './record-cutting-drawer';
-import { SendPiecesDrawer, readyLines } from './send-pieces-drawer';
+import { SendSetsDrawer } from './send-sets-drawer';
+import { CancelHandoverDrawer } from './cancel-handover-drawer';
 import { Loader } from '@/components/ui/loader';
 
-const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', CUTTING_RECEIVE: 'Material received' };
+const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', CUTTING_RECEIVE: 'Material received', TRANSFER_CANCEL: 'Handover cancelled' };
 /** Entries visible in the log before it scrolls. */
 const LOG_VISIBLE_ROWS = 5;
+/** Entries loaded: enough to hold every line of the handovers shown. */
+const LOG_LIMIT = 200;
 const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok', CUTTING_RECEIVE: 'fabric' } as const;
 
-/** One item of the Parts cut card: a row per size with the pieces of each part, and the complete sets they make. */
+/** One item of the Parts cut card: a row per size with the pieces of each part, and how many of the item they complete. */
 const ItemSizes = ({ item: i, kaliPerTop }: { item: ItemCut; kaliPerTop: number }) => {
   const t = useT();
   const sized = itemHasSize(i.item);
@@ -47,7 +53,7 @@ const ItemSizes = ({ item: i, kaliPerTop }: { item: ItemCut; kaliPerTop: number 
     <section aria-label={t(i.item)} className="rounded-md border border-border">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2">
         <h3 className="text-heading text-ink">{t(i.item)}</h3>
-        <p className="tabular text-label text-ink">{tn(t, i.sets, '{n} complete set', '{n} complete sets', { n: formatNumber(i.sets) })}</p>
+        <p className="tabular text-label text-ink">{t('{n} complete', { n: formatNumber(i.sets) })}</p>
       </div>
       <Table label={t('{item} by size', { item: t(i.item) })}>
         <THead>
@@ -55,17 +61,17 @@ const ItemSizes = ({ item: i, kaliPerTop }: { item: ItemCut; kaliPerTop: number 
             {sized && <TH>{t('Size')}</TH>}
             {columns.map((p) => (
               <TH key={p.part} className="text-right">
-                {t(p.part)}
+                {p.part === 'Kali' ? t('Kali (sets)') : t(p.part)}
               </TH>
             ))}
             <TH className="text-right">{t('Complete')}</TH>
             <TH className="text-right">{t('Sent')}</TH>
-            <TH className="text-right">{t('Ready')}</TH>
+            <TH className="text-right">{t('Not sent')}</TH>
           </tr>
         </THead>
         <TBody>
           {i.sizes.map((s) => {
-            const short = shortParts(s.cut, needed, kaliPerTop);
+            const short = shortParts(s.cut, needed);
             return (
               <TR key={s.size ?? 'none'} className="align-top">
                 {sized && <TD className="text-label text-ink">{s.size ?? <span className="text-ink-muted">{t('No size')}</span>}</TD>}
@@ -74,6 +80,11 @@ const ItemSizes = ({ item: i, kaliPerTop }: { item: ItemCut; kaliPerTop: number 
                   return (
                     <TD key={p.part} className={cn('tabular text-right', short.includes(p.part) && 'font-semibold text-warning')}>
                       {formatNumber(s.cut[p.part] ?? 0)}
+                      {p.part === 'Kali' && kaliPerTop > 0 && (s.cut.Kali ?? 0) > 0 && (
+                        <span className="block whitespace-nowrap text-caption font-normal text-ink-muted">
+                          {t('{n} pieces', { n: formatNumber((s.cut.Kali ?? 0) * kaliPerTop) })}
+                        </span>
+                      )}
                       {short.includes(p.part) && <span className="block whitespace-nowrap text-caption">{t('Fewest')}</span>}
                       {extra > 0 && <span className="block whitespace-nowrap text-caption font-normal text-ink-muted">{t('{n} extra', { n: formatNumber(extra) })}</span>}
                     </TD>
@@ -103,14 +114,14 @@ export const CuttingView = () => {
   // The log, with its corrections, is for whoever runs this department: its manager and Admin.
   const showLog = canEdit;
 
-  const products = useApiData(() => api.listProducts(), []);
-  const [code, choose] = useSelectedProduct(products.data?.products);
+  const products = useApiData(() => api.departmentProducts('cutting'), []);
+  const [code, choose] = useSelectedProduct(products.data ?? undefined);
 
   // Everything Cutting needs comes from its own route: parts, sets, fabric and receipts.
   const detail = useApiData(async () => (code ? api.cutting(code) : null), [code]);
   // Its own entries (their ids are what a correction needs). Kept apart: the page still works without them.
   const log = useApiData(
-    () => (code && showLog ? api.departmentHistory('cutting', code, 100) : Promise.resolve([] as HistoryEntry[])),
+    () => (code && showLog ? api.departmentHistory('cutting', code, LOG_LIMIT) : Promise.resolve([] as HistoryEntry[])),
     [code, showLog],
   );
   const reloadAll = useCallback(() => {
@@ -128,10 +139,14 @@ export const CuttingView = () => {
   const [edit, setEdit] = useState<{ target: EditTarget | null; open: boolean; key: number }>({ target: null, open: false, key: 0 });
   const openEdit = (target: EditTarget) => setEdit((e) => ({ target, open: true, key: e.key + 1 }));
   const closeEdit = () => setEdit((e) => ({ ...e, open: false }));
+  const [undo, setUndo] = useState<{ id: string; entries: HistoryEntry[]; open: boolean; key: number }>({ id: '', entries: [], open: false, key: 0 });
+  const closeUndo = () => setUndo((u) => ({ ...u, open: false }));
+  /** The oldest entry loaded may belong to a handover with more lines than are loaded. */
+  const cutOffId = (log.data?.length ?? 0) >= LOG_LIMIT ? log.data![log.data!.length - 1].handoverId : null;
 
   const current = detail.data && detail.data.productCode === code ? detail.data : null;
   /** Photo and date of the selected product, from the list on the left. */
-  const row = products.data?.products.find((p) => p.productCode === code);
+  const row = products.data?.find((p) => p.productCode === code);
   const items = useMemo(() => (current?.items ?? []).map((i) => i.item), [current]);
   // Fabric it takes: its components plus Top Lining / Bottom Lining when that component has lining.
   const fabrics = useMemo(() => (current ? productFabrics({ items, ...current.lining }) : []), [current, items]);
@@ -143,9 +158,10 @@ export const CuttingView = () => {
   const sentButNotReceived = !hasFabric && notReceived.length > 0;
   /** Some fabric was sent to Cutting and is not received yet. */
   const waitingFabric = fabrics.some((f) => (balances[f]?.notYetReceived ?? 0) > 0);
-  const history = useMemo(() => (log.loading ? [] : (log.data ?? []).slice(0, 50)), [log.loading, log.data]);
+  const history = useMemo(() => (log.loading ? [] : groupHandovers(log.data ?? []).slice(0, 50)), [log.loading, log.data]);
   const activeItems = current?.items.filter((i) => i.parts.some((p) => p.cut || p.rejected) || i.sent) ?? [];
-  const toSend = readyLines(current?.items ?? []);
+  /** Full sets that can go to Stitching now. */
+  const setsToSend = planSets(current?.items ?? []).total;
   const parts = current ? partsFor(current.lining, undefined, items) : [];
   const partLabel = (p: Part) => t(p);
   const shownHistory = history;
@@ -172,10 +188,12 @@ export const CuttingView = () => {
     if (!kind || !current) return null;
     const fabricOnly = h.qty == null && h.meters != null;
     if (h.qty == null && !fabricOnly) return null;
+    // One line of a handover can change only when that breaks no full set in Stitching (the backend refuses it otherwise).
+    if (kind === 'handover' && !canTakeBack(current.items, piecesOf([{ ...h, qty: 1 }]))) return null;
     return {
       path: correctionPath(kind, current.productCode, h.id, 'cutting'),
       summary: `${t(ACTION_LABEL[h.action] ?? h.action)} · ${`${h.part ? partLabel(h.part) : h.item ? t(h.item) : ''} ${h.size ?? ''}`.trim()} · ${formatDateTime(h.at)}`,
-      label: fabricOnly ? 'Meters' : 'Pieces',
+      label: fabricOnly ? 'Meters' : h.part === 'Kali' ? 'Sets' : 'Pieces',
       decimals: fabricOnly,
       valueKey: fabricOnly ? 'meters' : 'qty',
       current: fabricOnly ? h.meters! : h.qty!,
@@ -203,18 +221,18 @@ export const CuttingView = () => {
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
       <ProductList
-        products={products.data?.products}
+        products={products.data ?? undefined}
         loading={products.loading}
         selected={code}
         onSelect={choose}
-        note={(p) => (p.totalCut > 0 ? t('{n} sets', { n: formatNumber(p.totalCut) }) : t('Not cut yet'))}
+        note={(p) => tm(t, cuttingNote(p)) ?? ''}
       />
 
       {/* Selected product */}
       <div className="min-w-0">
         {!code && products.data ? (
           <Card>
-            <EmptyState icon={<PackageSearch size={20} strokeWidth={1.8} />} title={t('No products yet')} message={t('Add a product first, then receive its raw material in the Raw material department.')} />
+            <EmptyState icon={<PackageSearch size={20} strokeWidth={1.8} />} title={t('No products yet')} message={t('Products appear here once {dept} sends them.', { dept: t('Raw material') })} />
           </Card>
         ) : !current ? (
           detail.error ? (
@@ -266,7 +284,11 @@ export const CuttingView = () => {
                       <PackageCheck aria-hidden size={16} strokeWidth={1.8} />
                       {t('Receive material')}
                     </Button>
-                    <Button onClick={() => open('send')} disabled={toSend.length === 0}>
+                    <Button
+                      onClick={() => open('send')}
+                      disabled={setsToSend === 0}
+                      title={setsToSend === 0 ? t('No full set is ready. Only full sets go to Stitching.') : undefined}
+                    >
                       <Send aria-hidden size={16} strokeWidth={1.8} />
                       {t('Send to Stitching')}
                     </Button>
@@ -290,20 +312,20 @@ export const CuttingView = () => {
             <section aria-label={t('Cutting totals')} className="mb-6 grid grid-cols-2 gap-4 xl:grid-cols-4">
               <StatCard
                 tone="production"
-                label={t('Complete sets')}
-                value={formatNumber(current.totals.sets)}
+                label={t('Full sets')}
+                value={formatNumber(current.fullSets.complete)}
                 unit={t('sets')}
-                note={t('Every part cut in the same size')}
+                note={items.map((i) => `1 ${t(i)}`).join(' + ')}
               />
-              <StatCard tone="warn" label={t('Ready to send')} value={formatNumber(current.totals.ready)} unit={t('sets')} note={t('Complete, not sent yet')} />
+              <StatCard tone="warn" label={t('Ready to send')} value={formatNumber(current.fullSets.ready)} unit={t('sets')} note={t('Complete, not sent yet')} />
               <StatCard
                 tone="ok"
                 label={t('Sent to Stitching')}
-                value={formatNumber(current.totals.sent)}
+                value={formatNumber(current.fullSets.sent)}
                 unit={t('sets')}
                 note={t('Handed over by Cutting')}
               />
-              <StatCard tone="bad" label={t('Rejected')} value={formatNumber(current.totals.rejected)} unit={t('pcs')} note={t('Every rejection has a reason')} />
+              <StatCard tone="bad" label={t('Rejected')} value={formatNumber(current.rejected)} unit={t('pcs')} note={t('Every rejection has a reason')} />
             </section>
 
             <CuttingMaterialCard fabrics={fabrics} balances={balances} />
@@ -311,7 +333,7 @@ export const CuttingView = () => {
             <Card className="mb-6">
               <CardHeader
                 title={t('Parts cut')}
-                subtitle={tn(t, current.totals.sets, '{n} complete set', '{n} complete sets', { n: formatNumber(current.totals.sets) })}
+                subtitle={tn(t, current.fullSets.complete, '{n} full set', '{n} full sets', { n: formatNumber(current.fullSets.complete) })}
               />
               {activeItems.length === 0 ? (
                 <EmptyState
@@ -337,7 +359,53 @@ export const CuttingView = () => {
                 <p className="px-4 pb-5 pt-2 text-body text-ink-muted sm:px-6">{t('No entries yet.')}</p>
               ) : (
                 <ul ref={logRef} className="divide-y divide-border overflow-y-auto" style={logHeight ? { maxHeight: logHeight } : undefined}>
-                  {shownHistory.map((h) => {
+                  {shownHistory.map((entryRow) => {
+                    if (entryRow.kind === 'handover') {
+                      const { id, entries } = entryRow;
+                      const pieces = piecesOf(entries);
+                      const [first] = entries;
+                      const canUndo = canEdit && current !== null && id !== cutOffId && canCancelHandover(current.items, log.data ?? [], id);
+                      const lineEdit = canEdit && !canUndo && entries.length === 1 && pieces.length > 0 ? editFor(first) : null;
+                      return (
+                        <li key={id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 sm:px-6">
+                          <div className="min-w-0">
+                            <p className="flex flex-wrap items-center gap-2 text-label text-ink">
+                              <Badge tone={pieces.length > 0 ? 'ok' : 'muted'}>{pieces.length > 0 ? t('Sent to Stitching') : t('Handover cancelled')}</Badge>
+                              <span className="tabular">
+                                {items
+                                  .map((i) => ({ i, qty: pieces.filter((x) => x.item === i).reduce((n, x) => n + x.qty, 0) }))
+                                  .filter((x) => x.qty > 0)
+                                  .map((x) => `${t(x.i)} ${formatNumber(x.qty)}`)
+                                  .join(' · ')}
+                              </span>
+                            </p>
+                            <p className="tabular mt-0.5 text-caption text-ink-muted">
+                              {pieces.filter((x) => x.size).map((x) => `${t(x.item)} ${x.size} ${formatNumber(x.qty)}`).join(' · ')}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <p className="text-caption text-ink-muted">
+                              {formatDateTime(first.at)} · {first.by}
+                            </p>
+                            {lineEdit && (
+                              <IconButton label={t('Edit this entry')} onClick={() => openEdit(lineEdit)}>
+                                <Pencil size={16} strokeWidth={1.8} />
+                              </IconButton>
+                            )}
+                            {canUndo && (
+                              <IconButton
+                                label={t('Cancel handover')}
+                                variant="danger"
+                                onClick={() => setUndo((u) => ({ id, entries: entries.filter((x) => (x.qty ?? 0) > 0), open: true, key: u.key + 1 }))}
+                              >
+                                <Undo2 size={16} strokeWidth={1.8} />
+                              </IconButton>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    }
+                    const h = entryRow.entry;
                     const editTarget = canEdit ? editFor(h) : null;
                     return (
                     <li key={h.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 sm:px-6">
@@ -348,7 +416,7 @@ export const CuttingView = () => {
                           </Badge>
                           {h.part ? partLabel(h.part) : h.item ? t(h.item) : null} {h.size}
                           {h.qty != null &&
-                            (h.action === 'TRANSFER' ? (
+                            (h.part === 'Kali' ? (
                               <span className="tabular">· {tn(t, h.qty, '{n} set', '{n} sets', { n: formatNumber(h.qty) })}</span>
                             ) : (
                               <span className="tabular">· {tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>
@@ -417,6 +485,19 @@ export const CuttingView = () => {
                     reloadAll();
                   }}
                 />
+                <CancelHandoverDrawer
+                  key={`undo-${undo.key}`}
+                  open={undo.open}
+                  productCode={current.productCode}
+                  handoverId={undo.id}
+                  entries={undo.entries}
+                  onClose={closeUndo}
+                  onCancelled={() => {
+                    closeUndo();
+                    toast(() => tNow('{code}: handover cancelled, the pieces are back in Cutting', { code: current.productCode }));
+                    reloadAll();
+                  }}
+                />
                 <ReceiveAtCuttingDrawer
                   key={`receive-${drawer.key}`}
                   open={drawer.kind === 'receive'}
@@ -434,16 +515,16 @@ export const CuttingView = () => {
                     reloadAll();
                   }}
                 />
-                <SendPiecesDrawer
+                <SendSetsDrawer
                   key={`send-${drawer.key}`}
                   open={drawer.kind === 'send'}
                   productCode={current.productCode}
-                  lines={toSend}
+                  items={current.items}
                   onClose={close}
                   onSaved={(sets) => {
                     close();
                     const vars = { code: current.productCode, n: formatNumber(sets) };
-                    toast(() => tNow('{code}: {n} sets sent to Stitching', vars));
+                    toast(() => tNow('{code}: {n} full sets sent to Stitching', vars));
                     reloadAll();
                   }}
                 />

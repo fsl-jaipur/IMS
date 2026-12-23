@@ -52,7 +52,9 @@ export const ReportsView = () => {
     setProductCode(readParam('product'));
   }, [canSeeRejections, showHistory]);
 
-  const products = useApiData(() => api.listProducts(), []);
+  // Not for a login that is being sent away: only Admin (and Account manager) may read the full product list.
+  const allowed = canSeeRejections || showHistory;
+  const products = useApiData(() => (allowed ? api.listProducts() : Promise.resolve(null)), [allowed]);
   const codes = useMemo(
     () => (products.data?.products ?? []).map((p) => p.productCode).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })),
     [products.data],

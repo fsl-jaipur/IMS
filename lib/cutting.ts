@@ -28,7 +28,7 @@ const METERS = /^\d+(\.\d{1,2})?$/;
 export interface Lining {
   hasTopLining: boolean;
   hasBottomLining: boolean;
-  /** The Top has Kali (cut in single pieces, `kaliPerTop` per Top). */
+  /** The Top has Kali (entered in sets: 1 set = `kaliPerTop` pieces = one Top). */
   hasKali?: boolean;
 }
 
@@ -59,11 +59,11 @@ export interface PartLine {
 /** One item in one size (size null = Dupatta, or entries from before sizes were recorded in Cutting). */
 export interface SizeCut {
   size: Size | null;
-  /** Good pieces of each part. */
+  /** Good pieces of each part (Kali: in sets, one set per Top). */
   cut: Partial<Record<Part, number>>;
   /** Pieces left over that do not make a set yet. */
   extra: Partial<Record<Part, number>>;
-  /** Complete sets. */
+  /** Complete pieces of this item: every part cut in the same size. */
   sets: number;
   /** Sent to Stitching. */
   sent: number;
@@ -90,7 +90,9 @@ export interface CuttingDetail {
   kaliPerTop: number;
   /** Only the product's own items. */
   items: ItemCut[];
-  totals: { sets: number; sent: number; ready: number; rejected: number };
+  /** Full sets, from the backend: 1 Top + 1 Bottom of the same size + 1 Dupatta (only the product's own items). Never the items added up. */
+  fullSets: { complete: number; ready: number; sent: number };
+  rejected: number;
   /** What the store sent, and what Cutting has received of it. */
   fabric: CuttingFabricBalance[];
   receipts: CuttingReceipt[];
@@ -147,25 +149,27 @@ export const readCutting = (raw: unknown): CuttingDetail | null => {
     const sum = (k: 'sets' | 'sent' | 'ready') => rows.reduce((t, x) => t + x[k], 0);
     items.push({ item, parts, sizes: rows, sets: sum('sets'), sent: sum('sent'), ready: sum('ready'), rejected: parts.reduce((t, x) => t + x.rejected, 0) });
   }
+  const full = raw.fullSets;
+  if (!isObj(full) || ![full.complete, full.readyToSend, full.sentToStitching].every(isNumber)) return null;
   const lining = isObj(raw.lining) ? raw.lining : {};
   const kaliPerTop = isObj(raw.kali) ? n(raw.kali.perTop) : 0;
   const fabric = isObj(raw.fabric) ? raw.fabric : {};
-  const total = (k: 'sets' | 'sent' | 'ready' | 'rejected') => items.reduce((t, i) => t + i[k], 0);
   return {
     productCode: raw.productCode,
     sizes: raw.sizes as Size[],
     lining: { hasTopLining: Boolean(lining.hasTopLining), hasBottomLining: Boolean(lining.hasBottomLining), hasKali: kaliPerTop > 0 },
     kaliPerTop,
     items,
-    totals: { sets: total('sets'), sent: total('sent'), ready: total('ready'), rejected: total('rejected') },
+    fullSets: { complete: Number(full.complete), ready: Number(full.readyToSend), sent: Number(full.sentToStitching) },
+    rejected: items.reduce((t, i) => t + i.rejected, 0),
     fabric: ((fabric.fabric ?? []) as CuttingFabricBalance[]).map((f) => ({ ...f, sent: n(f.sent), received: n(f.received), notYetReceived: n(f.notYetReceived) })),
     receipts: ((fabric.receipts ?? []) as CuttingReceipt[]).map((x) => ({ ...x, id: Number(x.id), quantity: n(x.quantity) })),
   };
 };
 
-/** The parts holding a size back: fewest sets while another part has more. Kali counts in sets of `kaliPerTop` pieces. */
-export const shortParts = (cut: Partial<Record<Part, number>>, needed: Part[], kaliPerTop: number): Part[] => {
-  const sets = needed.map((p) => (p === 'Kali' && kaliPerTop > 0 ? Math.floor(n(cut[p]) / kaliPerTop) : n(cut[p])));
+/** The parts holding a size back: the fewest, while another part has more. Every part counts one per item (Kali is in sets). */
+export const shortParts = (cut: Partial<Record<Part, number>>, needed: Part[]): Part[] => {
+  const sets = needed.map((p) => n(cut[p]));
   const fewest = Math.min(...sets);
   return needed.length > 0 && Math.max(...sets) > fewest ? needed.filter((_, i) => sets[i] === fewest) : [];
 };

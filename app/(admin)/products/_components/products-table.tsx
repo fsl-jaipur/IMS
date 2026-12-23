@@ -42,7 +42,7 @@ export const ProductsTable = ({ products, highlightCode, onView, onRestore, rest
         <TH>{t('Product')}</TH>
         <TH>{t('Received')}</TH>
         <TH>{t('Status')}</TH>
-        <TH className="text-right">{t('Sets cut')}</TH>
+        <TH className="text-right">{t('Pieces cut')}</TH>
         <TH className="text-right">{t('Packed & ready')}</TH>
         <TH className="text-right">{t('Rejected')}</TH>
         <TH>

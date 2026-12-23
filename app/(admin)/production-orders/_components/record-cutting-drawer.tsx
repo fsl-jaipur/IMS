@@ -111,8 +111,8 @@ export const RecordCuttingDrawer = ({ open, productCode, fabrics, items, parts, 
   const cuttable = boxes.filter((p) => fabrics[PARTS.find((x) => x.part === p)!.item]);
   /** Every part and size once: more rejected lines than that cannot be needed. */
   const maxRejects = cuttable.reduce((sum, part) => sum + partSizes(part, sizes).length, 0);
-  // Kali is entered as single pieces (the backend works out the sets).
-  const partLabel = (p: Part) => (p === 'Kali' ? t('Kali (pieces)') : t(p));
+  // Kali is entered in sets: one set per Top.
+  const partLabel = (p: Part) => (p === 'Kali' ? t('Kali (sets)') : t(p));
 
   return (
     <Drawer
@@ -222,7 +222,7 @@ export const RecordCuttingDrawer = ({ open, productCode, fabrics, items, parts, 
                   {own.length > 1 && (
                     <p className="mt-2 text-caption text-ink-muted">
                       {own.includes('Kali') && kaliPerTop > 0
-                        ? t('A complete {item} needs one of each part and {n} Kali pieces, all in the same size.', { item: t(item), n: kaliPerTop })
+                        ? t('A complete {item} needs one of each part, all in the same size. Enter Kali in sets: 1 set = {n} pieces = 1 Top.', { item: t(item), n: kaliPerTop })
                         : t('A complete {item} needs one of each part, all in the same size.', { item: t(item) })}
                     </p>
                   )}
@@ -320,7 +320,7 @@ export const RecordCuttingDrawer = ({ open, productCode, fabrics, items, parts, 
                         </Select>
                       </Field>
                     )}
-                    <Field id={id('qty')} label={t('Pieces')} error={tm(t, e.qty)}>
+                    <Field id={id('qty')} label={r.part === 'Kali' ? t('Sets') : t('Pieces')} error={tm(t, e.qty)}>
                       <Input
                         id={id('qty')}
                         inputMode="numeric"

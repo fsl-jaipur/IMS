@@ -183,7 +183,7 @@ export const HistoryReport = ({
                       <Badge tone={a.tone}>{t(a.label)}</Badge>
                       {h.part ? `${t(h.part)} ${h.size ?? ''}` : h.item && `${t(h.item)} ${h.size ?? ''}`}
                       {h.qty != null && (
-                        <span className="tabular">· {tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>
+                        <span className="tabular">· {h.part === 'Kali' ? tn(t, h.qty, '{n} set', '{n} sets', { n: formatNumber(h.qty) }) : tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>
                       )}
                       {h.meters != null && <span className="tabular">· {formatMeters(h.meters)}</span>}
                       {h.worker && <span className="text-ink-muted">· {h.worker}</span>}

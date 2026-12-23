@@ -1,11 +1,11 @@
 import { useAuthStore } from './auth-store';
-import { API_URL } from './constants';
+import { API_URL, FABRICS } from './constants';
 import { readCutting } from './cutting';
 import type { DeptConfig } from './departments';
+import { readProductPage, type DepartmentLists, type ListPath } from './product-lists';
 import { readFinishingSets } from './finishing';
 import { serverMessage, translate, type Lang } from './i18n';
 import { currentLang } from './i18n/current-lang';
-import { productFabrics } from './products';
 import type {
   Assignment,
   AuthUser,
@@ -18,19 +18,20 @@ import type {
   DepartmentDetail,
   Employee,
   EmployeeType,
+  Fabric,
   HistoryEntry,
   Item,
   Overview,
-  ProductDetail,
   ProductChanges,
+  ProductDetail,
   ProductInfo,
   ProductListStatus,
   ProductSummary,
   QtyEntry,
   RawMaterialRow,
   ReceiveBundle,
-  Rejection,
   RejectEntry,
+  Rejection,
   Role,
   Size,
   SizeRow,
@@ -69,8 +70,8 @@ type Body = Record<string, unknown> | FormData;
 /** SQL Server BIGINT ids arrive as strings; the app compares them as numbers. */
 const normalizeUser = (u: User): User => ({ ...u, userId: Number(u.userId) });
 /**
- * The Kali row comes as { part: 'Kali', isKali, perSet, cut, sets, leftoverPieces }: give it the
- * fields every other part row has (it belongs to the Top and counts towards a complete Top set).
+ * Gives the Kali row the fields every other part row has: it belongs to the Top and counts towards a
+ * complete Top. Its numbers are sets, one per Top.
  */
 const normalizeCuttingParts = (parts: Partial<CuttingPart>[] | undefined): CuttingPart[] =>
   (parts ?? []).map((p) => {
@@ -83,14 +84,7 @@ const normalizeCuttingParts = (parts: Partial<CuttingPart>[] | undefined): Cutti
       required: p.required ?? kali,
       cut: Number(p.cut) || 0,
       rejected: Number(p.rejected) || 0,
-      ...(kali
-        ? {
-            isKali: true,
-            perSet: Number(p.perSet) || 0,
-            sets: Number(p.sets) || 0,
-            leftoverPieces: Number(p.leftoverPieces) || 0,
-          }
-        : {}),
+      ...(kali ? { isKali: true } : {}),
     };
   });
 
@@ -196,6 +190,18 @@ export const api = {
     const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get<Page>(query(i + 2))));
     return { total: first.total, products: [first, ...rest].flatMap((p) => p.products) };
   },
+  /** A department's own list: only products that have reached it, with its own totals. */
+  departmentProducts: async <P extends ListPath>(path: P): Promise<DepartmentLists[P][]> => {
+    const page = async (n: number) => {
+      const r = readProductPage(path, await get<unknown>(`/${path}/products?page=${n}&pageSize=${PRODUCTS_PAGE_SIZE}`));
+      if (!r) throw new ApiError(0, 'The server sent a product list this app cannot read.');
+      return r;
+    };
+    const first = await page(1);
+    const pages = Math.ceil(first.total / PRODUCTS_PAGE_SIZE);
+    const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page(i + 2)));
+    return [first, ...rest].flatMap((p) => p.products);
+  },
   getProduct: async (productCode: string) => {
     const r = await get<ProductDetail>(`/products/${enc(productCode)}`);
     return { ...r, cuttingParts: normalizeCuttingParts(r.cuttingParts) };
@@ -242,15 +248,15 @@ export const api = {
   },
 
   /* raw material (fabric bundles) */
-  /** The product's bundles, and the fabrics it takes (those are on its product row: this route sends only the bundles). */
+  /** The product's bundles, and the fabrics it takes (Top Lining / Bottom Lining included). */
   rawMaterial: async (productCode: string) => {
-    const [r, list] = await Promise.all([
-      get<{ rawMaterials: Bundle[] }>(`/raw-material/${enc(productCode)}`),
-      api.listProducts(productCode),
-    ]);
-    const product = list.products.find((p) => p.productCode === productCode);
-    if (!product) throw new ApiError(404, 'Product not found.');
-    return { fabrics: productFabrics(product), rawMaterials: r.rawMaterials };
+    const r = await get<{ product?: { fabrics?: Fabric[] }; rawMaterials?: Bundle[] }>(`/raw-material/${enc(productCode)}`);
+    if (!Array.isArray(r.product?.fabrics) || !Array.isArray(r.rawMaterials)) {
+      throw new ApiError(0, 'The server sent raw material this app cannot read.');
+    }
+    // In the app's order: each lining right after its item.
+    const takes = r.product.fabrics;
+    return { fabrics: FABRICS.filter((f) => takes.includes(f)), rawMaterials: r.rawMaterials };
   },
   /**
    * Receive up to three bundles in one request, each in pieces or meters. A bundle already received is
@@ -351,6 +357,8 @@ export const api = {
    * Correct a recorded entry (send the new value, not the difference; 0 cancels it).
    * `path` comes from correctionPath() in lib/corrections.ts.
    */
+  /** Takes a whole handover back from Stitching. Refused (409) once Stitching received any of it. */
+  cancelHandover: (productCode: string, handoverId: string) => del<unknown>(`/cutting/${enc(productCode)}/handover/batch/${enc(handoverId)}`),
   correctEntry: (path: string, body: Record<string, unknown>) => put<unknown>(path, body),
   /** Add finished and/or rejected pieces to a worker's assignment (they are added to the totals, not replaced). */
   recordWork: (

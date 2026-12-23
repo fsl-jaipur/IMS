@@ -435,12 +435,9 @@ export const ProductDetailsDrawer = ({
                     .map((p) => (
                       <TR key={p.part}>
                         <TD className="whitespace-nowrap text-label">
-                          {p.isKali ? t('Kali ({n} per set)', { n: p.perSet ?? data.product.kaliPerTop ?? 0 }) : t(p.part)}
-                          {p.isKali && (
-                            <span className="block text-caption text-ink-muted">
-                              {tn(t, p.sets ?? 0, '{n} set', '{n} sets', { n: formatNumber(p.sets ?? 0) })}
-                              {(p.leftoverPieces ?? 0) > 0 && ` · ${t('{n} left over', { n: formatNumber(p.leftoverPieces ?? 0) })}`}
-                            </span>
+                          {p.isKali ? t('Kali (sets)') : t(p.part)}
+                          {p.isKali && Number(data.product.kaliPerTop) > 0 && (
+                            <span className="block text-caption text-ink-muted">{t('{n} pieces', { n: formatNumber(p.cut * Number(data.product.kaliPerTop)) })}</span>
                           )}
                         </TD>
                         <TD className="tabular text-right">{formatNumber(p.cut)}</TD>
@@ -453,7 +450,7 @@ export const ProductDetailsDrawer = ({
             {cutSets.length > 0 && (
               <p className="mt-2 text-caption text-ink-muted">
                 {cutSets
-                  .map((r) => t('{item}: {n} complete sets, {sent} sent', { item: `${t(r.item)} ${r.size ?? ''}`.trim(), n: formatNumber(r.processed), sent: formatNumber(r.transferred) }))
+                  .map((r) => t('{item}: {n} complete, {sent} sent', { item: `${t(r.item)} ${r.size ?? ''}`.trim(), n: formatNumber(r.processed), sent: formatNumber(r.transferred) }))
                   .join(' · ')}
               </p>
             )}

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/field';
 import { ProductImage } from '@/components/ui/product-image';
 import { cn } from '@/lib/cn';
 import { useT } from '@/lib/i18n';
-import type { ProductSummary } from '@/lib/types';
+import type { ListedProduct } from '@/lib/product-lists';
 import { Loader } from '@/components/ui/loader';
 
 /** Product from the URL (?product=K-101), so a refresh, a tab change or a shared link opens the same product. */
@@ -15,7 +15,7 @@ const readProductParam = () =>
   typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('product');
 
 /** The selected product, kept in the URL. Starts on the URL's product, else the newest one. */
-export const useSelectedProduct = (products: ProductSummary[] | undefined) => {
+export const useSelectedProduct = (products: ListedProduct[] | undefined) => {
   const [code, setCode] = useState<string | null>(null);
   useEffect(() => {
     if (code || !products) return;
@@ -32,16 +32,16 @@ export const useSelectedProduct = (products: ProductSummary[] | undefined) => {
   return [code, choose] as const;
 };
 
-interface ProductListProps {
-  products: ProductSummary[] | undefined;
+interface ProductListProps<P extends ListedProduct> {
+  products: P[] | undefined;
   loading: boolean;
   selected: string | null;
   onSelect: (code: string) => void;
   /** Second line under each Product ID. */
-  note: (p: ProductSummary) => string;
+  note: (p: P) => string;
 }
 
-export const ProductList = ({ products, loading, selected, onSelect, note }: ProductListProps) => {
+export const ProductList = <P extends ListedProduct>({ products, loading, selected, onSelect, note }: ProductListProps<P>) => {
   const t = useT();
   const [query, setQuery] = useState('');
   const visible = useMemo(() => {

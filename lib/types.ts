@@ -10,7 +10,7 @@ export type Fabric = Item | 'Top Lining' | 'Bottom Lining';
 /** A size from the Sizes list (M, L, XL, XXL and any the Admin adds). Top and Bottom are cut per size; a Dupatta never has one. */
 export type Size = string;
 /** Parts recorded in Cutting (per size, Dupatta without). Lining parts count only when the style has lining. */
-/** Kali: small Top panels cut in single pieces; `kaliPerTop` of them make one Kali set (one per Top set). */
+/** Kali: small Top panels. Always counted in sets: 1 set = `kaliPerTop` pieces = one Top. */
 export type Part = 'Front' | 'Back' | 'Sleeves' | 'Kali' | 'Top lining' | 'Bottom' | 'Bottom lining' | 'Dupatta';
 export type StageCode = 'CUTTING' | 'STITCHING' | 'JOB_WORK' | 'FINISHING';
 
@@ -186,14 +186,10 @@ export interface CuttingPart {
   isLining: boolean;
   /** Counts towards a complete set for this style. */
   required: boolean;
-  /** Single pieces. */
+  /** Pieces; Kali in sets. */
   cut: number;
   rejected: number;
-  /** Kali row only: pieces per set, whole sets cut and pieces left over. */
   isKali?: boolean;
-  perSet?: number;
-  sets?: number;
-  leftoverPieces?: number;
 }
 
 /** One line of POST /:stage/:productCode/handover (and receive / complete). No size for a Dupatta. */
@@ -268,6 +264,8 @@ export interface HistoryEntry {
   editedBy?: string | null;
   workType?: WorkType | null;
   companyName?: string | null;
+  /** Cutting → Stitching: every line of one handover has the same id. */
+  handoverId?: string | null;
 }
 
 export interface ProductInfo {
@@ -395,8 +393,10 @@ export interface Overview {
   totals: { totalCut: number; inProduction: number; totalRejected: number; packedReady: number };
   /** Parts cut and rejected, all sizes together. */
   cutByPart: { item: Item; part: Part; isLining: boolean; cut: number; rejected: number; stylesNeedingIt: number }[];
-  /** Complete sets per item in Cutting. */
+  /** Complete pieces per item in Cutting. */
   cutSets: { item: Item; sets: number; sent: number; ready: number }[];
+  /** Full sets (Top + Bottom of the same size + Dupatta), over all products shown. */
+  cutFullSets?: { complete: number; readyToSend: number; sentToStitching: number };
   /** Pieces in production per size (size null = Dupatta, which has no size). */
   bySize: { size: Size | null; inStitching: number; inJobWork: number; inFinishing: number; packed: number }[];
   byStage: StageTotals[];

@@ -17,6 +17,8 @@ import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
 import { LIVE_ROLES, ITEMS, STAGES } from '@/lib/constants';
 import { correctionPath, historyCorrection } from '@/lib/corrections';
+import { finishingNote, piecesNote, type ListedProduct } from '@/lib/product-lists';
+import type { Msg } from '@/lib/cutting';
 import { deptSummary, kaliSets, rejectable, type DeptConfig } from '@/lib/departments';
 import { formatDateTime, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
@@ -25,6 +27,7 @@ import type { Assignment, HistoryEntry, Role, StageCode } from '@/lib/types';
 import { AssignDrawer } from './assign-drawer';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { FinishingSetsCard } from './finishing-sets';
+import { tm } from './msg';
 import { ProductList, useSelectedProduct } from './product-list';
 import { QtyLinesDrawer } from './qty-lines-drawer';
 import { RecordWorkDrawer } from './record-work-drawer';
@@ -65,8 +68,12 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   const prevName = STAGE_NAME(config.prev);
   const nextName = config.next ? STAGE_NAME(config.next) : null;
 
-  const products = useApiData(() => api.listProducts(), []);
-  const [code, choose] = useSelectedProduct(products.data?.products);
+  // The list's line under each product differs per department, so it is made where the list's type is known.
+  const products = useApiData(async (): Promise<(ListedProduct & { note: Msg })[]> => {
+    if (config.path === 'finishing') return (await api.departmentProducts('finishing')).map((p) => ({ ...p, note: finishingNote(p) }));
+    return (await api.departmentProducts(config.path)).map((p) => ({ ...p, note: piecesNote(p) }));
+  }, [config.path]);
+  const [code, choose] = useSelectedProduct(products.data ?? undefined);
 
   // Everything comes from this department's own route: its numbers, what is on its way here, its workers' pieces.
   const detail = useApiData(async () => (code ? api.department(config.path, code) : null), [code, config.path]);
@@ -100,7 +107,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
 
   const current = detail.data && detail.data.productCode === code ? detail.data : null;
   /** Date of the selected product, from the list on the left. */
-  const row = products.data?.products.find((p) => p.productCode === code);
+  const row = products.data?.find((p) => p.productCode === code);
   const kaliPerTop = current?.product.hasKali ? Number(current.product.kaliPerTop) || 0 : 0;
   const summary = useMemo(() => (current ? deptSummary(config, current, current.product.sizes) : null), [current, config]);
   const history = log.loading ? [] : (log.data ?? []).slice(0, 20);
@@ -178,23 +185,17 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   return (
     <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
       <ProductList
-        products={products.data?.products}
+        products={products.data ?? undefined}
         loading={products.loading}
         selected={code}
         onSelect={choose}
-        note={(p) =>
-          p.packedReady > 0
-            ? t('{n} packed', { n: formatNumber(p.packedReady) })
-            : p.totalCut > 0
-              ? t('{n} sets', { n: formatNumber(p.totalCut) })
-              : t('Not cut yet')
-        }
+        note={(p) => tm(t, p.note) ?? ''}
       />
 
       <div className="min-w-0">
         {!code && products.data ? (
           <Card>
-            <EmptyState icon={<PackageSearch size={20} strokeWidth={1.8} />} title={t('No products yet')} message={t('Products appear here once they are added.')} />
+            <EmptyState icon={<PackageSearch size={20} strokeWidth={1.8} />} title={t('No products yet')} message={t('Products appear here once {dept} sends them.', { dept: t(prevName) })} />
           </Card>
         ) : !current || !summary || !T ? (
           detail.error ? (
