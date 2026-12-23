@@ -13,13 +13,15 @@ import { newRequestKey, tm } from './msg';
 
 interface RecordWorkDrawerProps {
   open: boolean;
+  /** The department's own API path: stitching | job-work. */
+  stagePath: string;
   assignment: Assignment | null;
   onClose: () => void;
   onSaved: (done: number, rejected: number) => void;
 }
 
 /** Add a worker's finished and rejected pieces to their assignment. */
-export const RecordWorkDrawer = ({ open, assignment, onClose, onSaved }: RecordWorkDrawerProps) => {
+export const RecordWorkDrawer = ({ open, stagePath, assignment, onClose, onSaved }: RecordWorkDrawerProps) => {
   const t = useT();
   const [values, setValues] = useState<WorkValues>({ completed: '', rejected: '', reason: '' });
   const [errors, setErrors] = useState<WorkErrors>({});
@@ -50,7 +52,7 @@ export const RecordWorkDrawer = ({ open, assignment, onClose, onSaved }: RecordW
     setErrors({});
     setSaving(true);
     try {
-      await api.updateAssignment(assignment.assignmentId, result.body, requestKey.current);
+      await api.recordWork(assignment.productCode, stagePath, assignment.assignmentId, result.body, requestKey.current);
       onSaved(result.body.completedQty, result.body.rejectedQty);
     } catch (e) {
       setFormError(e);
@@ -70,7 +72,7 @@ export const RecordWorkDrawer = ({ open, assignment, onClose, onSaved }: RecordW
         assignment
           ? t('{item} {size} · {open} of {given} pieces still open', {
               item: t(assignment.item),
-              size: assignment.size,
+              size: assignment.size ?? '',
               open: formatNumber(assignment.openQty),
               given: formatNumber(assignment.assignedQty),
             })

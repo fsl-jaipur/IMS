@@ -1,8 +1,10 @@
 import { MAX, WHOLE, msg, type Msg } from './cutting';
+import type { HistoryEntry } from './types';
 
 /**
- * Corrections: every recorded entry has a PATCH that takes the NEW value (not the difference);
- * 0 cancels the entry. The backend refuses a change that would break the numbers, with a message.
+ * Corrections: every recorded entry has a PUT that takes the NEW value (not the difference); 0 cancels the
+ * entry. Entry ids come from the department's own history. The backend refuses a change that would break the
+ * numbers, with a message. Item, size, part and date never change: cancel the entry and record a new one.
  */
 export type CorrectionKind =
   | 'raw-material'
@@ -13,65 +15,87 @@ export type CorrectionKind =
   | 'outsource'
   | 'complete'
   | 'reject'
-  | 'transfer';
+  | 'handover';
 
 const enc = encodeURIComponent;
 
-/** The PATCH path for one entry. `stagePath` is cutting | stitching | job-work | finishing. */
+/** The PUT path for one entry. `stagePath` is cutting | stitching | job-work | finishing. */
 export const correctionPath = (kind: CorrectionKind, productCode: string, id: number, stagePath = ''): string => {
   const code = enc(productCode);
   switch (kind) {
     case 'raw-material':
-      return `/products/${code}/raw-materials/${id}`;
+      return `/raw-material/${code}/entries/${id}`;
     case 'send-to-cutting':
-      return `/products/${code}/send-to-cutting/${id}`;
+      return `/raw-material/${code}/send-to-cutting/${id}`;
     case 'cutting':
-      return `/production/${code}/cutting/${id}`;
+      return `/cutting/${code}/entries/${id}`;
     case 'outsource':
-      return `/production/${code}/job-work/outsource/${id}`;
-    case 'complete':
-      return `/production/${code}/finishing/complete/${id}`;
+      return `/job-work/${code}/outsource/${id}`;
     case 'assignment':
-      return `/production/${code}/${stagePath}/assignments/${id}`;
+      return `/${stagePath}/${code}/assignments/${id}`;
     default:
-      return `/production/${code}/${stagePath}/${kind}/${id}`;
+      return `/${stagePath}/${code}/${kind}/${id}`;
   }
 };
 
-/** Which history entries can be corrected from the log, and through which PATCH. */
-export const historyCorrection = (action: string, stagePath: string): CorrectionKind | null => {
+/** Which history entries can be corrected from the log, and through which PUT. */
+export const historyCorrection = (
+  h: Pick<HistoryEntry, 'action'> & Partial<Pick<HistoryEntry, 'worker' | 'companyName' | 'workType'>>,
+  stagePath: string,
+): CorrectionKind | null => {
+  const { action } = h;
+  if (action === 'TRANSFER' && stagePath !== 'finishing') return 'handover';
   if (stagePath === 'cutting') {
     // Cut pieces, fabric used and cutting rejects are all parts of a cutting entry.
-    if (action === 'CUT' || action === 'REJECT') return 'cutting';
-    if (action === 'TRANSFER') return 'transfer';
-    return null;
+    return action === 'CUT' || action === 'REJECT' ? 'cutting' : null;
   }
   if (action === 'RECEIVE') return 'receive';
-  if (action === 'REJECT') return 'reject';
-  if (action === 'TRANSFER') return 'transfer';
-  // Packed in Finishing. (Finished pieces in Stitching / Job Work are corrected on the worker's row.)
+  // A rejection recorded with a worker's (or company's) work belongs to that assignment: refused here.
+  if (action === 'REJECT') return h.worker || h.companyName || h.workType ? null : 'reject';
+  // Finished in Finishing. (Finished pieces in Stitching / Job Work are recorded on the worker's row.)
   if (action === 'COMPLETE' && stagePath === 'finishing') return 'complete';
   return null;
 };
 
+/** What the correction form knows when it is saved. */
+export interface CorrectionInput {
+  valueKey: 'qty' | 'quantity' | 'meters';
+  value: number;
+  /** Only when the entry has a reason that can be changed. */
+  reason?: string;
+  /** Outsource. */
+  companyName?: string;
+  /** Assignment: the worker it stays with (null = Job Work without a named worker). */
+  employeeId?: number | null;
+}
+
+/**
+ * The PUT body: every required field, also the unchanged ones, and nothing the backend does not know.
+ * An empty reason is left out, which keeps the old one.
+ */
+export const correctionBody = (c: CorrectionInput): Record<string, unknown> => ({
+  [c.valueKey]: c.value,
+  ...(c.employeeId !== undefined ? { employeeId: c.employeeId } : {}),
+  ...(c.companyName !== undefined ? { companyName: c.companyName.trim() } : {}),
+  ...(c.reason?.trim() ? { reason: c.reason.trim() } : {}),
+});
+
 const METERS = /^\d+(\.\d{1,2})?$/;
 
-/** The new value: whole pieces, or meters with up to 2 decimals. 0 is allowed (cancels the entry). */
-export const checkCorrection = (raw: string, decimals: boolean): { value: number; error?: undefined } | { error: Msg; value?: undefined } => {
+/**
+ * The new value: whole pieces, or meters with up to 2 decimals. 0 cancels the entry, except with `noZero`:
+ * pieces given to a worker or company cannot be set to 0.
+ */
+export const checkCorrection = (raw: string, decimals: boolean, noZero = false): { value: number; error?: undefined } | { error: Msg; value?: undefined } => {
   const v = raw.trim();
-  if (!v) return { error: msg('Enter the new value (0 cancels the entry)') };
+  if (!v) return { error: msg(noZero ? 'Enter the new value' : 'Enter the new value (0 cancels the entry)') };
   if (decimals ? !METERS.test(v) : !WHOLE.test(v)) return { error: msg(decimals ? 'Use meters, up to 2 decimals' : 'Use whole pieces (0 or more)') };
+  if (noZero && Number(v) === 0) return { error: msg('Use whole pieces, more than 0') };
   if (Number(v) > MAX) return { error: msg('That is too many pieces') };
   return { value: Number(v) };
 };
 
 /**
- * A raw material delivery in GET /production/:productCode/history (its id is the :entryId of
- * PATCH /products/:code/raw-materials/:entryId). The backend's exact stage and action names for it are
- * not in the handoff doc, so this accepts the likely spellings; sends to Cutting are listed elsewhere.
+ * Deliveries (and rejected fabric) in the raw material history. Sends to Cutting are listed on their own.
  */
-export const isDeliveryEntry = (h: { stage: string; action: string }): boolean => {
-  const action = h.action.toUpperCase();
-  if (action === 'SEND_TO_CUTTING') return false;
-  return /raw[\s_-]*material/i.test(h.stage) || /RAW|DELIVER/.test(action);
-};
+export const isDeliveryEntry = (h: Pick<HistoryEntry, 'action'>): boolean => h.action !== 'SEND_TO_CUTTING';

@@ -53,8 +53,9 @@ export const stageName = (code: string, t: T): string => t(STAGE_NAME[code as St
 
 export const stageOf = (o: Overview, code: StageCode) => o.byStage.find((s) => s.stage === code);
 
-/** Pieces in Stitching not given to a tailor yet: they have no size. */
-export const noTailorYet = (o: Overview): number => o.bySize.find((r) => r.size === null)?.inStitching ?? 0;
+/** Pieces in Stitching not given to a tailor yet: not finished, and not open with any tailor. */
+export const noTailorYet = (o: Overview): number =>
+  Math.max(0, (stageOf(o, 'STITCHING')?.waitingOrInProgress ?? 0) - o.tailors.reduce((sum, w) => sum + w.open, 0));
 
 export interface Attention {
   id: string;
@@ -89,7 +90,7 @@ export const buildAttention = (o: Overview, t: T): Attention[] => {
 
   const noTailor = noTailorYet(o);
   if (noTailor > 0) {
-    out.push({ id: 'no-tailor', count: noTailor, title: t('Pieces in stitching with no tailor'), detail: t('Size is not set on these either') });
+    out.push({ id: 'no-tailor', count: noTailor, title: t('Pieces in stitching with no tailor'), detail: t('Received, not given out') });
   }
 
   const stitchedWaiting = stageOf(o, 'STITCHING')?.doneNotSent ?? 0;

@@ -12,8 +12,8 @@ export interface ProductFormValues {
   /** Components this product is made of (Top, Bottom, Dupatta). */
   items: Item[];
   /** Cutting also cuts a lining part for the Top / Bottom of this product. */
-  topHasLining: boolean;
-  bottomHasLining: boolean;
+  hasTopLining: boolean;
+  hasBottomLining: boolean;
   /** The Top has Kali panels; `kaliPerTop` (1–100) pieces go into one Top. */
   hasKali: boolean;
   kaliPerTop: string;
@@ -35,8 +35,8 @@ export const emptyProductForm = (): ProductFormValues => ({
   productCode: '',
   image: null,
   items: [],
-  topHasLining: false,
-  bottomHasLining: false,
+  hasTopLining: false,
+  hasBottomLining: false,
   hasKali: false,
   kaliPerTop: '',
   sizes: [],
@@ -54,8 +54,8 @@ const productSchema = (takenCodes: Set<string>) =>
       .refine((code) => !takenCodes.has(code.toUpperCase()), 'This Product ID is already registered'),
     image: imageSchema,
     items: z.array(z.enum(ITEMS as [Item, ...Item[]])).min(1, 'Choose at least one component'),
-    topHasLining: z.boolean(),
-    bottomHasLining: z.boolean(),
+    hasTopLining: z.boolean(),
+    hasBottomLining: z.boolean(),
     hasKali: z.boolean(),
     kaliPerTop: z.string(),
     sizes: z.array(z.string()).min(1, 'Choose at least one size'),
@@ -76,8 +76,8 @@ export interface ValidProduct {
   productCode: string;
   image: File;
   items: Item[];
-  topHasLining: boolean;
-  bottomHasLining: boolean;
+  hasTopLining: boolean;
+  hasBottomLining: boolean;
   hasKali: boolean;
   /** Set when hasKali. */
   kaliPerTop?: number;

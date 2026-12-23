@@ -30,8 +30,8 @@ const writeParams = (params: Record<string, string | null>) => {
 };
 
 /**
- * Reports: every rejection with its reason (Admin and Account manager, as the backend allows),
- * and the full history of one product (Admin only). Department managers have no reports.
+ * Reports, Admin only: every rejection with its reason, and the full history of one product.
+ * Managers have no reports; their own department's log is on their department screen.
  */
 export const ReportsView = () => {
   const t = useT();

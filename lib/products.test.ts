@@ -6,13 +6,13 @@ describe('productFabrics', () => {
     expect(productFabrics({ fabrics: ['Dupatta', 'Top Lining', 'Top'] })).toEqual(['Top', 'Top Lining', 'Dupatta']);
   });
   it('adds a lining fabric only where that component has lining', () => {
-    expect(productFabrics({ items: ['Top', 'Bottom'], topHasLining: false, bottomHasLining: true })).toEqual([
+    expect(productFabrics({ items: ['Top', 'Bottom'], hasTopLining: false, hasBottomLining: true })).toEqual([
       'Top',
       'Bottom',
       'Bottom Lining',
     ]);
     // Lining switched on but no Bottom: nothing to line.
-    expect(productFabrics({ items: ['Top'], bottomHasLining: true })).toEqual(['Top']);
+    expect(productFabrics({ items: ['Top'], hasBottomLining: true })).toEqual(['Top']);
   });
   it('falls back to every component (no lining) on an older backend', () => {
     expect(productFabrics({})).toEqual(['Top', 'Bottom', 'Dupatta']);

@@ -8,7 +8,7 @@ import { useT } from '@/lib/i18n';
 import type { Overview } from '@/lib/types';
 import { HEAD, Panel, TOTAL_ROW } from './panel';
 
-/** Sizes start in Stitching: pieces per size in each department, and packed. */
+/** Pieces per size in each department after Cutting, and packed. The row without a size is the Dupatta. */
 export const SizeTable = ({ rows }: { rows: Overview['bySize'] }) => {
   const t = useT();
   const sorted = [...rows.filter((r) => r.size !== null), ...rows.filter((r) => r.size === null)];
@@ -30,22 +30,22 @@ export const SizeTable = ({ rows }: { rows: Overview['bySize'] }) => {
           <TBody>
             {sorted.length === 0 && (
               <TR>
-                <TD colSpan={5} className="text-ink-muted">{t('Sizes appear once Stitching gives pieces to tailors.')}</TD>
+                <TD colSpan={5} className="text-ink-muted">{t('Sizes appear once Stitching receives pieces.')}</TD>
               </TR>
             )}
             {sorted.map((r) => {
-              const unset = r.size === null;
+              const name = r.size ?? t('Dupatta');
               return (
                 <TR key={r.size ?? 'none'}>
-                  <TD className={cn('text-label', unset ? 'text-warning' : 'text-ink')}>{r.size ?? t('Not set')}</TD>
-                  <TD className={cn('tabular text-right', unset && r.inStitching > 0 && 'font-semibold text-warning')}>{formatNumber(r.inStitching)}</TD>
+                  <TD className="text-label text-ink">{name}</TD>
+                  <TD className="tabular text-right">{formatNumber(r.inStitching)}</TD>
                   <TD className="tabular text-right">{formatNumber(r.inJobWork)}</TD>
                   <TD className="tabular text-right">{formatNumber(r.inFinishing)}</TD>
                   <TD>
                     <div className="flex items-center gap-2">
                       <span className="tabular w-9 text-right">{formatNumber(r.packed)}</span>
                       {r.packed > 0 && (
-                        <ProgressBar className="w-16" size="sm" tone="success" value={r.packed} max={maxPacked} label={t('{size}: {n} packed', { size: r.size ?? t('Not set'), n: formatNumber(r.packed) })} />
+                        <ProgressBar className="w-16" size="sm" tone="success" value={r.packed} max={maxPacked} label={t('{size}: {n} packed', { size: name, n: formatNumber(r.packed) })} />
                       )}
                     </div>
                   </TD>

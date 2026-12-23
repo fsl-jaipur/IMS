@@ -1,4 +1,4 @@
-import type { Fabric, Item, Part, Role, Size, StageCode } from './types';
+import type { Fabric, Item, Part, Role, StageCode } from './types';
 
 /**
  * Base path for API calls. Requests stay on this app's own origin and next.config.mjs forwards them
@@ -7,12 +7,12 @@ import type { Fabric, Item, Part, Role, Size, StageCode } from './types';
 export const API_URL = '/api';
 
 export const ITEMS: Item[] = ['Top', 'Bottom', 'Dupatta'];
+/** Top and Bottom are counted per size from Cutting on. A Dupatta has no size in any department. */
+export const itemHasSize = (item: Item): boolean => item !== 'Dupatta';
 /** Every fabric bundle, in screen order: each lining fabric right after its component. */
 export const FABRICS: Fabric[] = ['Top', 'Top Lining', 'Bottom', 'Bottom Lining', 'Dupatta'];
 /** The component a lining fabric belongs to (Top Lining → Top). */
 export const LINING_OF: Partial<Record<Fabric, Item>> = { 'Top Lining': 'Top', 'Bottom Lining': 'Bottom' };
-/** Sizes used until the list from the backend arrives (Admin can add more on the Sizes page). */
-export const DEFAULT_SIZES: Size[] = ['M', 'L', 'XL', 'XXL'];
 
 /** Parts cut for each item. A complete set needs one of each; a lining part only when the style has lining. */
 export const PARTS: { part: Part; item: Item; lining: boolean }[] = [
@@ -57,7 +57,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 export const ROLE_HELP: Record<Role, string> = {
   ADMIN: 'Full access: dashboard, products, logins and every department.',
-  ACCOUNT_MANAGER: 'Registers products, receives raw material and sees the dashboard.',
+  ACCOUNT_MANAGER: 'Registers products, receives raw material and sends it to Cutting.',
   CUTTING_MANAGER: 'Records the parts cut, rejections, and sends complete sets to Stitching.',
   STITCHING_MANAGER: 'Receives cut sets, gives them to tailors by size and sends them to Job Work.',
   JOB_WORK_MANAGER: 'Receives stitched pieces, records job work and sends them to Finishing.',
@@ -72,8 +72,10 @@ export const ROLE_STAGE: Partial<Record<Role, StageCode>> = {
   FINISHING_MANAGER: 'FINISHING',
 };
 
-/** Roles that can open the dashboard (matches the backend). */
-export const DASHBOARD_ROLES: Role[] = ['ADMIN', 'ACCOUNT_MANAGER'];
+/** Dashboard and Reports show every department's numbers, so only an Admin opens them. */
+export const DASHBOARD_ROLES: Role[] = ['ADMIN'];
+/** Roles that can open the live stream (backend rule); others refresh by hand. */
+export const LIVE_ROLES: Role[] = ['ADMIN', 'ACCOUNT_MANAGER'];
 /** Roles that can register products and upload images. */
 export const PRODUCT_EDIT_ROLES: Role[] = ['ADMIN', 'ACCOUNT_MANAGER'];
 

@@ -25,7 +25,6 @@ import {
 } from '@/lib/fabric';
 import { formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { productFabrics } from '@/lib/products';
 import type { Bundle, Fabric, Unit } from '@/lib/types';
 import { Loader } from '@/components/ui/loader';
 
@@ -101,14 +100,14 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
 
   // The chosen product's components and existing bundles (their unit is fixed by the first delivery).
   const code = values.productCode;
-  const product = useApiData(() => (code ? api.getProduct(code) : Promise.resolve(null)), [code]);
+  const product = useApiData(() => (code ? api.rawMaterial(code) : Promise.resolve(null)), [code]);
   const existing = useMemo(() => {
     const map: Partial<Record<Fabric, Bundle>> = {};
     for (const b of product.data?.rawMaterials ?? []) map[b.item] = b;
     return map;
   }, [product.data]);
   // Its components, plus Top Lining / Bottom Lining when that component has lining.
-  const items = useMemo(() => (product.data ? productFabrics(product.data.product) : []), [product.data]);
+  const items = useMemo(() => product.data?.fabrics ?? [], [product.data]);
 
   // Put each bundle's saved unit into the form once the product has loaded.
   useEffect(() => {
@@ -152,8 +151,8 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
     setErrors({});
     setSaving(true);
     try {
-      const r = await api.receiveRawMaterials(result.data.productCode, result.data.bundles, requestKey.current);
-      onSaved(r.productCode, result.data.bundles.length);
+      await api.receiveRawMaterials(result.data.productCode, result.data.bundles, requestKey.current);
+      onSaved(result.data.productCode, result.data.bundles.length);
     } catch (e) {
       setFormError(e);
       setSaving(false);

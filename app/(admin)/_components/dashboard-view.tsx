@@ -30,7 +30,7 @@ export const DashboardView = () => {
   const router = useRouter();
   const allowed = canSeeDashboard(role);
 
-  // Department managers have no dashboard access in the backend: send them to their home screen.
+  // The dashboard is for Admins: every manager goes to their own department.
   useEffect(() => {
     if (role && !allowed) router.replace(homeFor(role));
   }, [role, allowed, router]);

@@ -3,6 +3,7 @@ import { validateQtyLines } from './cutting';
 import {
   DEPARTMENTS,
   deptSummary,
+  kaliSets,
   maxBy,
   rejectable,
   sortLines,
@@ -11,24 +12,12 @@ import {
   validateWork,
   validateWorker,
 } from './departments';
-import type { Assignment, StageRow } from './types';
+import type { Assignment, DeptRow, Incoming } from './types';
 
-const row = (stage: StageRow['stage'], o: Partial<StageRow>, item: StageRow['item'] = 'Top', size: StageRow['size'] = 'M'): StageRow => ({
-  stage,
-  stageName: stage,
-  item,
-  size,
-  received: 0,
-  assigned: 0,
-  processed: 0,
-  rejected: 0,
-  transferred: 0,
-  inDepartment: 0,
-  notYetDone: 0,
-  doneNotSent: 0,
-  packedReady: 0,
-  ...o,
+const row = (o: Partial<DeptRow>, item: DeptRow['item'] = 'Top', size: DeptRow['size'] = 'M'): DeptRow => ({
+  item, size, received: 0, assigned: 0, processed: 0, rejected: 0, transferred: 0, inDepartment: 0, notYetDone: 0, doneNotSent: 0, packedReady: 0, ...o,
 });
+const sent = (item: Incoming['item'], size: Incoming['size'], total: number, received: number): Incoming => ({ item, size, sent: total, received, notYetReceived: total - received });
 const assignment = (o: Partial<Assignment>): Assignment => ({
   assignmentId: 1,
   productCode: 'K-1',
@@ -49,54 +38,59 @@ const assignment = (o: Partial<Assignment>): Assignment => ({
 });
 
 describe('deptSummary', () => {
-  it('Stitching: sets arrive with no size, move into a size when given to a tailor', () => {
-    // Cutting sent 100 Top sets. Stitching received 90 (no size), rejected 3 of them, gave 60 out as M
-    // (40 done, 2 rejected on the assignment) and sent 30 M on.
+  it('Stitching: pieces keep their size; a Dupatta has none', () => {
+    // Cutting sent 100 Tops in M. Stitching received 90, rejected 3 of them, gave 60 out
+    // (40 done, 2 rejected on the assignment) and sent 30 on.
     const s = deptSummary(
       DEPARTMENTS.STITCHING,
-      [
-        row('CUTTING', { processed: 100, transferred: 100 }, 'Top', null),
-        row('STITCHING', { received: 90, rejected: 3, sizedOut: 60 }, 'Top', null),
-        row('STITCHING', { received: 60, assigned: 60, processed: 40, rejected: 2, transferred: 30 }, 'Top', 'M'),
-      ],
-      [assignment({ assignedQty: 60, completedQty: 40, rejectedQty: 2, openQty: 18 })],
-      ['M', 'L', 'XL', 'XXL'],
+      {
+        summary: [row({ received: 90, rejected: 5, assigned: 60, processed: 40, transferred: 30, notYetDone: 45 })],
+        incoming: [sent('Dupatta', null, 15, 0), sent('Top', 'M', 100, 90)],
+        assignments: [assignment({ assignedQty: 60, completedQty: 40, rejectedQty: 2, openQty: 18 })],
+      },
+      ['M', 'L'],
     );
-    expect(s.lines.map((l) => l.key)).toEqual(['Top|', 'Top|M']);
-    const pool = s.lines[0];
-    expect(pool).toMatchObject({ pool: true, size: null, toReceive: 10, received: 90, sizedOut: 60, notAssigned: 27, withWorkers: 0, rejected: 3 });
-    const m = s.lines[1];
-    expect(m).toMatchObject({ pool: false, toReceive: 0, received: 60, notAssigned: 0, withWorkers: 18, done: 40, rejected: 2, sent: 30, ready: 10 });
-    // Received is counted once, even though 60 moved into size M.
-    expect(s.totals).toMatchObject({ toReceive: 10, received: 90, notAssigned: 27, withWorkers: 18, done: 40, rejected: 5, sent: 30, ready: 10 });
-    expect(rejectable(DEPARTMENTS.STITCHING, pool)).toBe(27);
-    expect(rejectable(DEPARTMENTS.STITCHING, m)).toBe(0);
+    expect(s.lines.map((l) => l.key)).toEqual(['Top|M', 'Dupatta|']);
+    const [m, dupatta] = s.lines;
+    expect(m).toMatchObject({ toReceive: 10, received: 90, notAssigned: 27, withWorkers: 18, done: 40, rejected: 5, sent: 30, ready: 10 });
+    expect(dupatta).toMatchObject({ size: null, toReceive: 15, received: 0 });
+    expect(s.totals).toMatchObject({ toReceive: 25, notAssigned: 27, withWorkers: 18, done: 40, rejected: 5, sent: 30, ready: 10 });
+    expect(rejectable(DEPARTMENTS.STITCHING, m)).toBe(27);
+  });
+
+  it('old entries: pieces that arrived without a size and were given out in one are not counted twice', () => {
+    const s = deptSummary(DEPARTMENTS.STITCHING, {
+      summary: [row({ received: 9, sizedOut: 7, notYetDone: 2 }, 'Bottom', null), row({ received: 7, assigned: 7, notYetDone: 7 }, 'Bottom', 'M')],
+      incoming: [],
+      assignments: [assignment({ item: 'Bottom', size: 'M', assignedQty: 7, openQty: 7 })],
+    });
+    expect(s.lines.map((l) => [l.key, l.notAssigned, l.withWorkers])).toEqual([['Bottom|', 2, 0], ['Bottom|M', 0, 7]]);
   });
 
   it('Job Work: per size, in the size order', () => {
     const s = deptSummary(
       DEPARTMENTS.JOB_WORK,
-      [
-        row('STITCHING', { processed: 20, transferred: 20 }, 'Top', 'XL'),
-        row('STITCHING', { processed: 30, transferred: 30 }, 'Top', 'M'),
-        row('JOB_WORK', { received: 30, assigned: 10 }, 'Top', 'M'),
-      ],
-      [],
-      ['M', 'L', 'XL', 'XXL'],
+      { summary: [row({ received: 30, assigned: 10, processed: 10, notYetDone: 20 })], incoming: [sent('Top', 'XL', 20, 0)], assignments: [] },
+      ['M', 'L', 'XL'],
     );
-    expect(s.lines.map((l) => [l.key, l.toReceive, l.notAssigned])).toEqual([
-      ['Top|M', 0, 20],
-      ['Top|XL', 20, 0],
-    ]);
+    expect(s.lines.map((l) => [l.key, l.toReceive, l.notAssigned])).toEqual([['Top|M', 0, 20], ['Top|XL', 20, 0]]);
   });
 
-  it('Finishing: waiting and packed, nothing to send on', () => {
-    const s = deptSummary(DEPARTMENTS.FINISHING, [
-      row('JOB_WORK', { processed: 50, transferred: 50 }),
-      row('FINISHING', { received: 45, processed: 30, rejected: 1 }),
-    ]);
+  it('Finishing: waiting and finished, nothing to send on', () => {
+    const s = deptSummary(DEPARTMENTS.FINISHING, {
+      summary: [row({ received: 45, processed: 30, rejected: 1, notYetDone: 14 })],
+      incoming: [sent('Top', 'M', 50, 45)],
+      assignments: [],
+    });
     expect(s.totals).toMatchObject({ toReceive: 5, received: 45, waiting: 14, done: 30, rejected: 1, ready: 0 });
     expect(maxBy(s.lines, (l) => l.waiting)).toEqual({ 'Top|M': 14 });
+  });
+});
+
+describe('kaliSets', () => {
+  it('counts one Kali set per Top', () => {
+    const rows = [row({ received: 9, processed: 4, inDepartment: 7, transferred: 2 }), row({ received: 5, inDepartment: 5 }, 'Top', 'L'), row({ received: 50 }, 'Bottom')];
+    expect(kaliSets(rows)).toEqual({ received: 14, here: 12, done: 4, sent: 2 });
   });
 });
 
@@ -160,30 +154,26 @@ describe('validateRejectLines', () => {
 });
 
 describe('validateAssign', () => {
-  const pool = [{ key: 'Top|', item: 'Top' as const, size: null, notAssigned: 10 }];
-  const sized = [{ key: 'Top|M', item: 'Top' as const, size: 'M', notAssigned: 10 }];
+  const lines = [
+    { key: 'Top|M', item: 'Top' as const, size: 'M', notAssigned: 10 },
+    { key: 'Dupatta|', item: 'Dupatta' as const, size: null, notAssigned: 4 },
+  ];
 
-  it('Stitching: the size is chosen here and a tailor is needed', () => {
-    expect(validateAssign({ line: 'Top|', size: '', employeeId: '', qty: '5' }, pool, true, true, ['M', 'L']).errors).toEqual({
-      size: { key: 'Choose the size' },
-      employeeId: { key: 'Choose a tailor' },
-    });
-    expect(validateAssign({ line: 'Top|', size: 'L', employeeId: '7', qty: '5' }, pool, true, true, ['M', 'L']).body).toEqual({
-      item: 'Top',
-      size: 'L',
-      employeeId: 7,
-      qty: 5,
-    });
-    expect(validateAssign({ line: 'Top|', size: 'L', employeeId: '7', qty: '11' }, pool, true, true, ['M', 'L']).errors).toEqual({
+  it('Stitching: the pieces keep their size and a tailor is needed', () => {
+    expect(validateAssign({ line: 'Top|M', employeeId: '', qty: '5' }, lines, true).errors).toEqual({ employeeId: { key: 'Choose a tailor' } });
+    expect(validateAssign({ line: 'Top|M', employeeId: '7', qty: '5' }, lines, true).body).toEqual({ item: 'Top', size: 'M', employeeId: 7, qty: 5 });
+    expect(validateAssign({ line: 'Top|M', employeeId: '7', qty: '11' }, lines, true).errors).toEqual({
       qty: { key: 'Only {n} waiting to be assigned', vars: { n: 10 } },
     });
   });
 
-  it('Job Work: the line already has its size; the worker may be left empty', () => {
-    expect(validateAssign({ line: 'Top|M', size: '', employeeId: '', qty: '5' }, sized, false).body).toEqual({ item: 'Top', size: 'M', qty: 5 });
-    expect(validateAssign({ line: '', size: '', employeeId: '', qty: '5' }, sized, false).errors).toEqual({
-      line: { key: 'Choose the item and size' },
-    });
+  it('sends a Dupatta without a size', () => {
+    expect(validateAssign({ line: 'Dupatta|', employeeId: '7', qty: '4' }, lines, true).body).toEqual({ item: 'Dupatta', employeeId: 7, qty: 4 });
+  });
+
+  it('Job Work: the worker may be left empty', () => {
+    expect(validateAssign({ line: 'Top|M', employeeId: '', qty: '5' }, lines, false).body).toEqual({ item: 'Top', size: 'M', qty: 5 });
+    expect(validateAssign({ line: '', employeeId: '', qty: '5' }, lines, false).errors).toEqual({ line: { key: 'Choose the item and size' } });
   });
 });
 

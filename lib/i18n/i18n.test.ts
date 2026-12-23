@@ -83,7 +83,7 @@ function departmentScreenTexts(): string[] {
       for (const expr of jsxExpressions(s, 'description')) for (const q of expr.matchAll(/'([^']+)'/g)) out.push(q[1]);
     }
     const table = /\b(?:assign|withWorkers|workers|worker|label|title|add|none): '([^']+)'/g;
-    for (const m of s.matchAll(/\bsaved\('([^']+)'/g)) out.push(m[1]);
+    for (const m of s.matchAll(/\b(?:saved|onSaved)\('([^']+)'/g)) out.push(m[1]);
     for (const m of s.matchAll(table)) out.push(m[1]);
   }
   return out;
@@ -114,8 +114,8 @@ describe('Hindi dictionary', () => {
         .map((m) => m[1])
         .filter((k) => k !== k.toUpperCase()),
       ...FABRICS,
-      // Rule messages in lib/cutting.ts and lib/departments.ts, shown through t().
-      ...['cutting.ts', 'departments.ts'].flatMap((f) =>
+      // Rule messages of the department forms, shown through t().
+      ...['cutting.ts', 'departments.ts', 'corrections.ts', 'finishing.ts'].flatMap((f) =>
         [...readFileSync(join(ROOT, 'lib', f), 'utf8').matchAll(/msg\('([^']+)'/g)].map((m) => m[1]),
       ),
       // Texts handed to the shared department forms and lookup tables (translated inside them).

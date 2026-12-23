@@ -181,7 +181,7 @@ export const HistoryReport = ({
                         {t(h.stage)}
                       </Badge>
                       <Badge tone={a.tone}>{t(a.label)}</Badge>
-                      {h.part ? t(h.part) : h.item && `${t(h.item)} ${h.size ?? ''}`}
+                      {h.part ? `${t(h.part)} ${h.size ?? ''}` : h.item && `${t(h.item)} ${h.size ?? ''}`}
                       {h.qty != null && (
                         <span className="tabular">· {tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>
                       )}

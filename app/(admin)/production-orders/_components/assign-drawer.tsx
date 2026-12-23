@@ -11,7 +11,7 @@ import type { LineKey } from '@/lib/cutting';
 import { validateAssign, validateWorker, type AssignErrors, type AssignValues, type DeptConfig, type DeptLine } from '@/lib/departments';
 import { formatNumber } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import type { Employee, Size, WorkType } from '@/lib/types';
+import type { Employee, WorkType } from '@/lib/types';
 import type { Msg } from '@/lib/cutting';
 import { newRequestKey, tm } from './msg';
 
@@ -19,10 +19,8 @@ interface AssignDrawerProps {
   open: boolean;
   config: DeptConfig;
   productCode: string;
-  /** Lines with pieces waiting to be given to a worker (Stitching: the no-size lines). */
+  /** Lines (item + size) with pieces waiting to be given to a worker. */
   lines: DeptLine[];
-  /** Sizes to choose from when the size is picked here (Stitching). */
-  sizes?: Size[];
   onClose: () => void;
   onSaved: (pieces: number, workerName: string | null) => void;
 }
@@ -34,14 +32,13 @@ const LABELS = {
 } as const;
 
 /**
- * Give pieces of one item + size to a worker. In Stitching the pieces have no size yet, so the size is chosen here.
+ * Give pieces of one item + size to a worker. The pieces keep the size they were cut in.
  * A new worker can be added on the spot.
  */
-export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onClose, onSaved }: AssignDrawerProps) => {
+export const AssignDrawer = ({ open, config, productCode, lines, onClose, onSaved }: AssignDrawerProps) => {
   const t = useT();
   const L = LABELS[config.code];
-  const pickSize = !!config.sizeOnAssign;
-  const [values, setValues] = useState<AssignValues>({ line: lines.length === 1 ? lines[0].key : '', size: '', employeeId: '', qty: '' });
+  const [values, setValues] = useState<AssignValues>({ line: lines.length === 1 ? lines[0].key : '', employeeId: '', qty: '' });
   // Job Work: done in the factory (In-House) or sent to an outside company (Outsource).
   const canOutsource = config.code === 'JOB_WORK';
   const [workType, setWorkType] = useState<WorkType>('IN_HOUSE');
@@ -73,7 +70,7 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
   const chosen = lines.find((l) => l.key === values.line);
   // Outsource has no worker: only the item and size, company name and pieces.
   const check = (v: AssignValues) =>
-    validateAssign(outsource ? { ...v, employeeId: '' } : v, lines, !outsource && !!config.workerRequired, pickSize, sizes);
+    validateAssign(outsource ? { ...v, employeeId: '' } : v, lines, !outsource && !!config.workerRequired);
   const checkCompany = (name: string): Msg | undefined =>
     name.trim().length < 2
       ? { key: 'Enter the company name' }
@@ -124,9 +121,9 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
     setCompanyError(companyProblem);
     if (result.errors || companyProblem) {
       setErrors(result.errors ?? {});
-      const first = (['line', 'size', 'employeeId', 'qty'] as const).find((k) => result.errors?.[k]);
+      const first = (['line', 'employeeId', 'qty'] as const).find((k) => result.errors?.[k]);
       const id = first
-        ? { line: 'assign-line', size: 'assign-size', employeeId: 'assign-worker', qty: 'assign-qty' }[first]
+        ? { line: 'assign-line', employeeId: 'assign-worker', qty: 'assign-qty' }[first]
         : 'assign-company';
       document.getElementById(companyProblem && (!first || first === 'qty') ? 'assign-company' : id)?.focus();
       return;
@@ -155,11 +152,9 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
       onClose={saving ? () => undefined : onClose}
       title={t(L.title, { code: productCode })}
       description={
-        pickSize
-          ? t('Choose the item and the size the tailor will stitch. From here on these pieces are counted in that size.')
-          : outsource
-            ? t('Send pieces of one item and size to an outside company. The date and time are recorded for you. When they come back, use Record work.')
-            : t('Give pieces of one item and size to a worker. You record their finished pieces later.')
+        outsource
+          ? t('Send pieces of one item and size to an outside company. The date and time are recorded for you. When they come back, use Record work.')
+          : t('Give pieces of one item and size to a worker. You record their finished pieces later.')
       }
       footer={
         <>
@@ -207,7 +202,7 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
           </fieldset>
         )}
 
-        <Field id="assign-line" label={pickSize ? t('Item') : t('Item and size')} required error={tm(t, errors.line)}>
+        <Field id="assign-line" label={t('Item and size')} required error={tm(t, errors.line)}>
           <Select
             id="assign-line"
             value={values.line}
@@ -226,26 +221,6 @@ export const AssignDrawer = ({ open, config, productCode, lines, sizes = [], onC
             ))}
           </Select>
         </Field>
-
-        {pickSize && (
-          <Field id="assign-size" label={t('Size')} required help={t('Sizes are chosen here, not in Cutting.')} error={tm(t, errors.size)}>
-            <Select
-              id="assign-size"
-              value={values.size}
-              invalid={Boolean(errors.size)}
-              aria-required="true"
-              aria-describedby={describedBy('assign-size', true, tm(t, errors.size))}
-              onChange={(e) => change({ ...values, size: e.target.value })}
-            >
-              <option value="">{t('Choose')}</option>
-              {sizes.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        )}
 
         {outsource ? (
           <Field id="assign-company" label={t('Company name')} required error={tm(t, companyError)}>

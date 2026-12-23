@@ -14,7 +14,7 @@ export const productItems = (p: WithComponents): Item[] | null => {
   return ITEMS.filter((i) => (i === 'Top' ? p.hasTop : i === 'Bottom' ? p.hasBottom : p.hasDupatta));
 };
 
-type WithFabrics = WithComponents & Partial<Pick<ProductInfo, 'fabrics' | 'topHasLining' | 'bottomHasLining'>>;
+type WithFabrics = WithComponents & Partial<Pick<ProductInfo, 'fabrics' | 'hasTopLining' | 'hasBottomLining'>>;
 
 /**
  * The fabric bundles a product takes, in screen order: its components, plus Top Lining / Bottom Lining
@@ -27,7 +27,7 @@ export const productFabrics = (p: WithFabrics): Fabric[] => {
   return FABRICS.filter((f) => {
     const of = LINING_OF[f];
     if (!of) return items.includes(f as Item);
-    return items.includes(of) && Boolean(of === 'Top' ? p.topHasLining : p.bottomHasLining);
+    return items.includes(of) && Boolean(of === 'Top' ? p.hasTopLining : p.hasBottomLining);
   });
 };
 

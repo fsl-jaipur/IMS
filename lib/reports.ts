@@ -59,6 +59,10 @@ export const historyAction = (h: Pick<HistoryEntry, 'action' | 'stage'>): { labe
   switch (h.action) {
     case 'RAW_MATERIAL':
       return { label: 'Fabric received', tone: 'fabric' };
+    case 'SEND_TO_CUTTING':
+      return { label: 'Sent to Cutting', tone: 'fabric' };
+    case 'CUTTING_RECEIVE':
+      return { label: 'Material received', tone: 'fabric' };
     case 'CUT':
       return { label: 'Cut', tone: 'production' };
     case 'RECEIVE':
@@ -94,7 +98,7 @@ const csvCell = (v: unknown): string => {
 export const rejectionsCsv = (rows: Rejection[]): string =>
   [
     ['Date', 'Product', 'Department', 'Item', 'Size', 'Pieces', 'Meters', 'Reason', 'Worker', 'Recorded by'],
-    // Cutting has no sizes: its rejections name the part instead ("Top · Front").
+    // Cutting rejections name the part too ("Top · Front").
     ...rows.map((r) => [r.at, r.productCode, r.stage, r.part ? `${r.item} · ${r.part}` : r.item, r.size, r.pieces, r.meters, r.reason, r.worker, r.by]),
   ]
     .map((line) => line.map(csvCell).join(','))

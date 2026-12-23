@@ -13,8 +13,8 @@ import { Loader } from '@/components/ui/loader';
 
 export interface ComponentsValue {
   items: Item[];
-  topHasLining: boolean;
-  bottomHasLining: boolean;
+  hasTopLining: boolean;
+  hasBottomLining: boolean;
   /** The Top has Kali panels. Needs Top. */
   hasKali: boolean;
   /** Kali pieces per Top (1–100), as typed. */
@@ -22,7 +22,7 @@ export interface ComponentsValue {
 }
 
 type LinedItem = 'Top' | 'Bottom';
-const LINING_KEY: Record<LinedItem, 'topHasLining' | 'bottomHasLining'> = { Top: 'topHasLining', Bottom: 'bottomHasLining' };
+const LINING_KEY: Record<LinedItem, 'hasTopLining' | 'hasBottomLining'> = { Top: 'hasTopLining', Bottom: 'hasBottomLining' };
 
 interface ComponentsFieldProps {
   idPrefix: string;
@@ -49,8 +49,8 @@ export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lo
     const top = items.includes('Top');
     onChange({
       items,
-      topHasLining: top && value.topHasLining,
-      bottomHasLining: items.includes('Bottom') && value.bottomHasLining,
+      hasTopLining: top && value.hasTopLining,
+      hasBottomLining: items.includes('Bottom') && value.hasBottomLining,
       hasKali: top && value.hasKali,
       kaliPerTop: top && value.hasKali ? value.kaliPerTop : '',
     });

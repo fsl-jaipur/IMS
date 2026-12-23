@@ -1,6 +1,6 @@
 'use client';
 
-import { PackagePlus, Scissors } from 'lucide-react';
+import { History, PackagePlus, Scissors } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ProductImage } from '@/components/ui/product-image';
@@ -34,10 +34,11 @@ interface RawMaterialTableProps {
   highlightCode: string | null;
   onReceive: (productCode: string) => void;
   onSendToCutting: (productCode: string) => void;
+  onShowLog: (productCode: string) => void;
 }
 
 /** One row per product: what was received of its Top, Bottom and Dupatta, in each bundle's unit. Lining fabric is in the drawers. */
-export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, onSendToCutting }: RawMaterialTableProps) => {
+export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, onSendToCutting, onShowLog }: RawMaterialTableProps) => {
   const t = useT();
   return (
     <Table label={t('Fabric per product')}>
@@ -72,6 +73,12 @@ export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, o
             ))}
             <TD>
               <div className="flex items-center justify-end gap-1">
+                {canReceive && hasReceived(r) && (
+                  <Button size="sm" onClick={() => onShowLog(r.productCode)} aria-label={t('Raw material log of {code}', { code: r.productCode })}>
+                    <History aria-hidden size={16} strokeWidth={1.8} />
+                    {t('Log')}
+                  </Button>
+                )}
                 {canReceive && (
                   <Button
                     size="sm"

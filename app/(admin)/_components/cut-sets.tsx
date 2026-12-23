@@ -8,7 +8,7 @@ import { useT } from '@/lib/i18n';
 import type { Overview } from '@/lib/types';
 import { HEAD, Panel, TOTAL_ROW } from './panel';
 
-/** Cutting has no sizes: parts cut per item, and the complete sets they make. */
+/** Parts cut per item, all sizes together, and the complete sets they make. */
 export const CutSets = ({ parts, sets }: { parts: Overview['cutByPart']; sets: Overview['cutSets'] }) => {
   const t = useT();
   const rows = ITEMS.map((item) => {

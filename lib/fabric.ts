@@ -1,7 +1,7 @@
 import { FABRICS, ITEMS } from './constants';
 import type { Bundle, CuttingFabricBalance, Fabric, Item, RawMaterialFabric, RawMaterialRow, RawMaterialStatus, ReceiveBundle, Unit } from './types';
 
-/* ---------------- fabric per product (GET /products/raw-materials) ---------------- */
+/* ---------------- fabric per product (GET /raw-material/products) ---------------- */
 
 export type FabricStatus = 'Not received' | 'Partly received' | 'Fully received';
 export const FABRIC_STATUSES: FabricStatus[] = ['Not received', 'Partly received', 'Fully received'];

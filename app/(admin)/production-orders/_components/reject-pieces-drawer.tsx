@@ -18,7 +18,7 @@ interface RejectPiecesDrawerProps {
   open: boolean;
   config: DeptConfig;
   productCode: string;
-  /** Lines with pieces that can be rejected (not with a worker / waiting), in screen order. size null = no size yet. */
+  /** Lines with pieces that can be rejected (not with a worker / waiting), in screen order. size null = Dupatta. */
   lines: { item: Item; size: Size | null; max: number }[];
   onClose: () => void;
   onSaved: (pieces: number) => void;
@@ -37,7 +37,7 @@ export const RejectPiecesDrawer = ({ open, config, productCode, lines: limits, o
   const [saving, setSaving] = useState(false);
   const requestKey = useRef(newRequestKey());
 
-  const label = (l: { item: Item; size: Size | null }) => (l.size ? `${t(l.item)} ${l.size}` : t('{item} · no size yet', { item: t(l.item) }));
+  const label = (l: { item: Item; size: Size | null }) => (l.size ? `${t(l.item)} ${l.size}` : t(l.item));
 
   const change = (next: RejectLine[]) => {
     setLines(next);

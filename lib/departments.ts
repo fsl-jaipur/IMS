@@ -1,21 +1,20 @@
 import { ITEMS } from './constants';
 import { MAX, WHOLE, lineKey, msg, type LineKey, type Msg } from './cutting';
-import type { Assignment, EmployeeType, Item, RejectEntry, Size, StageCode, StageRow } from './types';
+import type { DepartmentDetail, DeptRow, EmployeeType, Item, RejectEntry, Size, StageCode } from './types';
 
 /**
  * Rules for the Stitching, Job Work and Finishing screens. They mirror the stored procedures
  * (usp_ReceivePieces, usp_AssignPieces, usp_UpdateAssignment, usp_RejectPieces, usp_CompletePieces,
  * usp_TransferPieces) so mistakes show next to the field before anything is sent.
  *
- * Stitching receives complete sets without a size. The size is chosen when pieces are given to a
- * tailor: they leave the no-size line and go into that size's line. Job Work and Finishing work per size.
+ * Pieces arrive with the size they were cut in and keep it in every department. A Dupatta has no size.
  */
 
 export type DeptCode = 'STITCHING' | 'JOB_WORK' | 'FINISHING';
 
 export interface DeptConfig {
   code: DeptCode;
-  /** Path segment in /production/:productCode/:stage/... */
+  /** The department's own API: /stitching/:productCode/... */
   path: 'stitching' | 'job-work' | 'finishing';
   prev: StageCode;
   /** Next department, or null for Finishing (pieces end up packed). */
@@ -25,8 +24,6 @@ export interface DeptConfig {
   workerType?: EmployeeType;
   /** Stitching needs a tailor on every assignment; Job Work may leave the worker empty. */
   workerRequired?: boolean;
-  /** Stitching: pieces arrive without a size; the size is chosen when giving them to a tailor. */
-  sizeOnAssign?: boolean;
 }
 
 export const DEPARTMENTS: Record<DeptCode, DeptConfig> = {
@@ -38,7 +35,6 @@ export const DEPARTMENTS: Record<DeptCode, DeptConfig> = {
     usesWorkers: true,
     workerType: 'TAILOR',
     workerRequired: true,
-    sizeOnAssign: true,
   },
   JOB_WORK: { code: 'JOB_WORK', path: 'job-work', prev: 'STITCHING', next: 'FINISHING', usesWorkers: true, workerType: 'JOB_WORKER', workerRequired: false },
   FINISHING: { code: 'FINISHING', path: 'finishing', prev: 'JOB_WORK', next: null, usesWorkers: false },
@@ -48,17 +44,13 @@ export const DEPARTMENTS: Record<DeptCode, DeptConfig> = {
 
 export interface DeptLine {
   item: Item;
-  /** null = no size yet (Stitching, before pieces go to a tailor). */
+  /** null = no size (Dupatta). */
   size: Size | null;
   key: LineKey;
-  /** Stitching line of pieces with no size yet. */
-  pool: boolean;
   /** Sent by the previous department, not received here yet. */
   toReceive: number;
-  /** Came into this line (for a size line in Stitching: pieces given out in this size). */
+  /** Came into this department. */
   received: number;
-  /** Pool line: pieces moved into a size when given to a tailor. */
-  sizedOut: number;
   /** Received, not given to a worker and not rejected (Stitching, Job Work). */
   notAssigned: number;
   /** Still open on workers' assignments (Stitching, Job Work). */
@@ -82,7 +74,7 @@ export interface DeptSummary {
 
 const n = (v: unknown) => Number(v) || 0;
 
-/** Screen order: item, then no size first, then sizes in their set order (unknown sizes last). */
+/** Screen order: item, then no size (Dupatta), then sizes in their set order (unknown sizes last). */
 export const sortLines = <T extends { item: Item; size: Size | null }>(lines: T[], sizes: Size[]): T[] => {
   const pos = (s: Size | null) => (s == null ? -1 : sizes.includes(s) ? sizes.indexOf(s) : sizes.length);
   return [...lines].sort(
@@ -90,56 +82,61 @@ export const sortLines = <T extends { item: Item; size: Size | null }>(lines: T[
   );
 };
 
-export const deptSummary = (config: DeptConfig, stages: StageRow[], assignments: Assignment[] = [], sizes: Size[] = []): DeptSummary => {
+/** Numbers per item and size, from the department's own answer (GET /:department/:productCode). */
+export const deptSummary = (config: DeptConfig, d: Pick<DepartmentDetail, 'summary' | 'incoming' | 'assignments'>, sizes: Size[] = []): DeptSummary => {
   const keyOf = (r: { item: Item; size: Size | null }) => lineKey(r.item, r.size);
-  const here = new Map(stages.filter((r) => r.stage === config.code).map((r) => [keyOf(r), r]));
-  const prev = new Map(stages.filter((r) => r.stage === config.prev).map((r) => [keyOf(r), r]));
+  const here = new Map(d.summary.map((r) => [keyOf(r), r]));
+  const incoming = new Map(d.incoming.map((r) => [keyOf(r), r]));
   const open = new Map<LineKey, number>();
-  const rejectedOnAssignments = new Map<LineKey, number>();
-  for (const a of assignments) {
-    const k = lineKey(a.item, a.size);
-    open.set(k, (open.get(k) ?? 0) + n(a.openQty));
-    rejectedOnAssignments.set(k, (rejectedOnAssignments.get(k) ?? 0) + n(a.rejectedQty));
-  }
+  for (const a of d.assignments) open.set(keyOf(a), (open.get(keyOf(a)) ?? 0) + n(a.openQty));
 
   // Every line that has pieces here, or that the previous department sent.
   const keys = new Map<LineKey, { item: Item; size: Size | null }>();
-  for (const r of here.values()) keys.set(keyOf(r), { item: r.item, size: r.size ?? null });
-  for (const r of prev.values()) if (n(r.transferred) > 0) keys.set(keyOf(r), { item: r.item, size: r.size ?? null });
+  for (const r of [...here.values(), ...incoming.values()]) keys.set(keyOf(r), { item: r.item, size: r.size ?? null });
 
   const lines = sortLines([...keys.values()], sizes).map(({ item, size }): DeptLine => {
     const key = lineKey(item, size);
     const r = here.get(key);
-    const received = n(r?.received);
-    const processed = n(r?.processed);
-    const rejected = n(r?.rejected);
-    const sent = n(r?.transferred);
-    const sizedOut = n(r?.sizedOut);
+    const notYetDone = n(r?.notYetDone);
+    const withWorkers = config.usesWorkers ? (open.get(key) ?? 0) : 0;
     return {
       item,
       size,
       key,
-      pool: !!config.sizeOnAssign && size == null,
-      toReceive: Math.max(0, n(prev.get(key)?.transferred) - received),
-      received,
-      sizedOut,
-      notAssigned: config.usesWorkers
-        ? Math.max(0, received - sizedOut - n(r?.assigned) - (rejected - (rejectedOnAssignments.get(key) ?? 0)))
-        : 0,
-      withWorkers: config.usesWorkers ? (open.get(key) ?? 0) : 0,
-      waiting: config.usesWorkers ? 0 : Math.max(0, received - processed - rejected),
-      done: processed,
-      rejected,
-      sent,
-      ready: config.next ? Math.max(0, processed - sent) : 0,
+      toReceive: Math.max(0, n(incoming.get(key)?.notYetReceived)),
+      received: n(r?.received),
+      // Not finished or rejected, and not open with any worker.
+      notAssigned: config.usesWorkers ? Math.max(0, notYetDone - withWorkers) : 0,
+      withWorkers,
+      waiting: config.usesWorkers ? 0 : notYetDone,
+      done: n(r?.processed),
+      rejected: n(r?.rejected),
+      sent: n(r?.transferred),
+      ready: config.next ? Math.max(0, n(r?.processed) - n(r?.transferred)) : 0,
     };
   });
 
   const keysToSum: (keyof DeptTotals)[] = ['toReceive', 'received', 'notAssigned', 'withWorkers', 'waiting', 'done', 'rejected', 'sent', 'ready'];
   const totals = Object.fromEntries(keysToSum.map((k) => [k, lines.reduce((t, l) => t + l[k], 0)])) as DeptTotals;
-  // Pieces moved into a size are counted once.
-  totals.received -= lines.reduce((t, l) => t + l.sizedOut, 0);
   return { lines, totals };
+};
+
+export interface KaliSets {
+  received: number;
+  here: number;
+  done: number;
+  sent: number;
+}
+
+/** After Cutting, every Top carries its Kali set: the Kali sets of a department are its Tops. */
+export const kaliSets = (summary: DeptRow[]): KaliSets => {
+  const sum = (pick: (r: DeptRow) => number) => summary.filter((r) => r.item === 'Top').reduce((t, r) => t + pick(r), 0);
+  return {
+    received: sum((r) => n(r.received) - n(r.sizedOut)),
+    here: sum((r) => n(r.inDepartment)),
+    done: sum((r) => n(r.processed)),
+    sent: sum((r) => n(r.transferred)),
+  };
 };
 
 /** Pieces that may be rejected without an assignment: not yet given to a worker, or waiting in Finishing. */
@@ -205,34 +202,23 @@ export const validateRejectLines = (
 
 export interface AssignValues {
   line: LineKey | '';
-  /** Stitching: the size the pieces are given out in. */
-  size: Size | '';
   /** Employee id as text, '' for none. */
   employeeId: string;
   qty: string;
 }
 export type AssignErrors = Partial<Record<keyof AssignValues, Msg>>;
 
-/**
- * `lines` = lines with pieces waiting to be given out. In Stitching (`sizeOnAssign`) those are the
- * no-size lines, and the size is chosen here.
- */
+/** `lines` = lines with pieces waiting to be given out. The pieces keep their line's size (a Dupatta has none). */
 export const validateAssign = (
   v: AssignValues,
   lines: Pick<DeptLine, 'key' | 'item' | 'size' | 'notAssigned'>[],
   workerRequired: boolean,
-  sizeOnAssign = false,
-  sizes: Size[] = [],
 ):
   | { errors: AssignErrors; body?: undefined }
-  | { errors?: undefined; body: { item: Item; size: Size; employeeId?: number; qty: number } } => {
+  | { errors?: undefined; body: { item: Item; size?: Size; employeeId?: number; qty: number } } => {
   const errors: AssignErrors = {};
   const line = lines.find((l) => l.key === v.line);
-  if (!v.line || !line) errors.line = msg(sizeOnAssign ? 'Choose the item' : 'Choose the item and size');
-  if (sizeOnAssign) {
-    if (!v.size) errors.size = msg('Choose the size');
-    else if (sizes.length && !sizes.includes(v.size)) errors.size = msg('Choose the size');
-  }
+  if (!v.line || !line) errors.line = msg('Choose the item and size');
   if (!v.employeeId && workerRequired) errors.employeeId = msg('Choose a tailor');
   const qty = v.qty.trim();
   const max = line?.notAssigned ?? 0;
@@ -240,9 +226,8 @@ export const validateAssign = (
   else if (!WHOLE.test(qty) || Number(qty) <= 0) errors.qty = msg('Use whole pieces, more than 0');
   else if (line && Number(qty) > max) errors.qty = msg('Only {n} waiting to be assigned', { n: max });
   if (Object.keys(errors).length) return { errors };
-  const size = sizeOnAssign ? (v.size as Size) : (line!.size as Size);
   return {
-    body: { item: line!.item, size, qty: Number(qty), ...(v.employeeId ? { employeeId: Number(v.employeeId) } : {}) },
+    body: { item: line!.item, ...(line!.size ? { size: line!.size } : {}), qty: Number(qty), ...(v.employeeId ? { employeeId: Number(v.employeeId) } : {}) },
   };
 };
 

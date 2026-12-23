@@ -48,7 +48,7 @@ export const buildAlerts = (
       r.pieces != null
         ? tn(tr, r.pieces, '{n} piece', '{n} pieces', { n: formatNumber(r.pieces) })
         : formatMeters(r.meters ?? 0);
-    // Cutting rejections name the part (no size); later departments name the item and size.
+    // Cutting rejections name the part; later departments name the item. Both with the size, when there is one.
     const what = [r.part ? tr(r.part) : r.item ? tr(r.item) : null, r.size].filter(Boolean).join(' ');
     alerts.push({
       id: `rej-${r.productCode}-${r.stage}-${r.at}-${r.reason}`,
@@ -79,15 +79,26 @@ export const buildAlerts = (
   return alerts.sort((a, b) => order[a.tone] - order[b.tone]).slice(0, limit);
 };
 
+/** A tab on the Departments page. Raw material is the store before Cutting. */
+export type Dept = 'RAW_MATERIAL' | StageCode;
+
+/** Departments a login can open: an Admin all of them, every manager only their own (Account manager: Raw material). */
+export const departmentsFor = (role: Role | undefined): Dept[] => {
+  if (!role) return [];
+  const own = ROLE_STAGE[role];
+  if (own) return [own];
+  if (role === 'ACCOUNT_MANAGER') return ['RAW_MATERIAL'];
+  return role === 'ADMIN' ? ['RAW_MATERIAL', ...STAGES.map((s) => s.code)] : [];
+};
+
 export const canSeeDashboard = (role: Role | undefined): boolean => !!role && DASHBOARD_ROLES.includes(role);
 
-/** Product history (audit log, GET /production/:code/history): Admin only, as the backend allows. */
+/** Product history in Reports puts all departments together: Admin only. A department's own log is on its own screen. */
 export const canSeeHistory = (role: Role | undefined): boolean => role === 'ADMIN';
 
-/** Home page for a role: the dashboard for admins and account managers, products for everyone else. */
-/** First screen after login: the dashboard, a department manager's own department, else Products. */
+/** First screen after login: the dashboard for an Admin, a manager's own department, else Products. */
 export const homeFor = (role: Role | undefined): string =>
-  canSeeDashboard(role) ? '/' : role && ROLE_STAGE[role] ? '/production-orders' : '/products';
+  canSeeDashboard(role) ? '/' : departmentsFor(role).length > 0 ? '/production-orders' : '/products';
 
 /** Departments with no active manager login (an admin does not count). */
 export const uncoveredStages = (users: User[]): StageCode[] => {

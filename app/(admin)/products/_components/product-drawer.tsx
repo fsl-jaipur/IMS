@@ -7,7 +7,6 @@ import { Field, Input, describedBy } from '@/components/ui/field';
 import { ImagePicker } from '@/components/ui/image-picker';
 import { useApiData } from '@/hooks/use-api-data';
 import { useAuthStore } from '@/lib/auth-store';
-import { useSizesStore } from '@/lib/sizes-store';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { useT } from '@/lib/i18n';
 import { sortSizes } from '@/lib/products';
@@ -64,7 +63,6 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
   const addSize = async (name: string) => {
     await api.createSize(name);
     await sizesData.reload();
-    void useSizesStore.getState().load(true);
   };
 
   // Most products come in every size, so all are ticked until the user changes them.
@@ -101,8 +99,8 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
 
     setSaving(true);
     try {
-      const { productCode, image, items, topHasLining, bottomHasLining, hasKali, kaliPerTop, sizes } = result.data;
-      const { product } = await api.createProduct(productCode, image, items, { topHasLining, bottomHasLining }, sizes, { hasKali, kaliPerTop });
+      const { productCode, image, items, hasTopLining, hasBottomLining, hasKali, kaliPerTop, sizes } = result.data;
+      const { product } = await api.createProduct(productCode, image, items, { hasTopLining, hasBottomLining }, sizes, { hasKali, kaliPerTop });
       onSaved({ ...product, totalCut: 0, totalRejected: 0, packedReady: 0 });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -168,8 +166,8 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
           idPrefix="product"
           value={{
             items: values.items,
-            topHasLining: values.topHasLining,
-            bottomHasLining: values.bottomHasLining,
+            hasTopLining: values.hasTopLining,
+            hasBottomLining: values.hasBottomLining,
             hasKali: values.hasKali,
             kaliPerTop: values.kaliPerTop,
           }}

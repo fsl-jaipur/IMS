@@ -48,6 +48,9 @@ const EXACT: Record<string, string> = {
   'Unknown department for this action.': 'इस काम के लिए गलत विभाग।',
   'Unknown item (use Top, Bottom or Dupatta).': 'गलत आइटम (टॉप, बॉटम या दुपट्टा चुनें)।',
   'Unknown size (use M, ML, XL or XXL).': 'गलत साइज़ (M, ML, XL या XXL चुनें)।',
+  'The server sent a history this app cannot read.': 'सर्वर से आया इतिहास यह ऐप पढ़ नहीं सका।',
+  'The server sent set numbers this app cannot read.': 'सर्वर से आए सेट के नंबर यह ऐप पढ़ नहीं सका।',
+  'The server sent cutting numbers this app cannot read.': 'सर्वर से आए कटिंग के नंबर यह ऐप पढ़ नहीं सका।',
   'Unknown size.': 'गलत साइज़।',
   'Choose the size.': 'साइज़ चुनें।',
   'Cutting has no sizes. Sizes are chosen in Stitching.': 'कटिंग में साइज़ नहीं होता। साइज़ सिलाई में चुना जाता है।',
@@ -86,7 +89,7 @@ const EXACT: Record<string, string> = {
   'More sets were already sent to Stitching than this would leave.': 'इससे जितने सेट बचेंगे, उससे ज़्यादा पहले ही सिलाई को भेजे जा चुके हैं।',
   'Top lining cannot be changed: Top has already been cut.': 'टॉप की लाइनिंग नहीं बदल सकती: टॉप कट चुका है।',
   'Bottom lining cannot be changed: Bottom has already been cut.': 'बॉटम की लाइनिंग नहीं बदल सकती: बॉटम कट चुका है।',
-  'Send topHasLining and/or bottomHasLining.': 'टॉप या बॉटम की लाइनिंग चुनें।',
+  'Send hasTopLining and/or hasBottomLining.': 'टॉप या बॉटम की लाइनिंग चुनें।',
   // sizes
   'Enter the size.': 'साइज़ भरें।',
   'Keep the size under 10 characters.': 'साइज़ 10 अक्षरों से छोटा रखें।',

@@ -12,7 +12,7 @@ import { useT } from '@/lib/i18n';
 import type { QtyEntry } from '@/lib/types';
 import { newRequestKey, tm } from './msg';
 
-/** One line: an item, its size (null = no size yet) and the most that can be entered. */
+/** One line: an item, its size (null = Dupatta, no size) and the most that can be entered. */
 export type QtyLine = QtyLimit;
 
 /** Input id for a line; a missing size becomes "none". */
@@ -24,8 +24,6 @@ export interface QtyLinesDrawerProps {
   formId: string;
   /** Input ids are `${idPrefix}-${item}-${size}` (size "none" when there is no size). */
   idPrefix: string;
-  /** Leave out the Size column (Cutting sends sets, which have no size). */
-  hideSize?: boolean;
   title: string;
   titleVars?: Record<string, string | number>;
   description: string;
@@ -124,7 +122,7 @@ export const QtyLinesDrawer = (p: QtyLinesDrawerProps) => {
           <THead>
             <tr>
               <TH>{t('Item')}</TH>
-              {!p.hideSize && <TH>{t('Size')}</TH>}
+              <TH>{t('Size')}</TH>
               <TH className="text-right">{t(p.maxLabel)}</TH>
               <TH className="text-right">{t(p.inputLabel)}</TH>
             </tr>
@@ -137,7 +135,7 @@ export const QtyLinesDrawer = (p: QtyLinesDrawerProps) => {
               return (
                 <TR key={key} className="align-top">
                   <TD>{t(l.item)}</TD>
-                  {!p.hideSize && <TD className="whitespace-nowrap">{l.size ?? <span className="text-ink-muted">{t('No size yet')}</span>}</TD>}
+                  <TD className="whitespace-nowrap">{l.size ?? <span className="text-ink-muted">–</span>}</TD>
                   <TD className="tabular text-right">{formatNumber(l.max)}</TD>
                   <TD className="text-right">
                     <Input

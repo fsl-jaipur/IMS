@@ -11,7 +11,6 @@ import { FABRICS } from '@/lib/constants';
 import { bundleAvailable, bundleSent, bundleUnit, fabricKey, validateSendToCutting, type Msg, type SendErrors } from '@/lib/fabric';
 import { formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import { productFabrics } from '@/lib/products';
 import type { Fabric, Unit } from '@/lib/types';
 import { CuttingTransfers } from './cutting-transfers';
 import { newRequestKey } from './receive-fabric-drawer';
@@ -27,7 +26,7 @@ interface SendToCuttingDrawerProps {
 /** Give raw material from the store to the Cutting department: one quantity per component. */
 export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: SendToCuttingDrawerProps) => {
   const t = useT();
-  const { data, error, loading } = useApiData(() => api.getProduct(productCode), [productCode]);
+  const { data, error, loading } = useApiData(() => api.rawMaterial(productCode), [productCode]);
   const [values, setValues] = useState<Partial<Record<Fabric, string>>>({});
   const [errors, setErrors] = useState<SendErrors>({});
   const [formError, setFormError] = useState<unknown>(null);
@@ -35,7 +34,7 @@ export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: Sen
   const requestKey = useRef(newRequestKey());
   const msg = (m?: Msg) => (m ? t(m.key, m.vars) : undefined);
 
-  const items = useMemo(() => (data ? productFabrics(data.product) : []), [data]);
+  const items = useMemo(() => data?.fabrics ?? [], [data]);
   /** Each component's bundle: its unit and how much can still be sent. */
   const bundles = useMemo(() => {
     const map: Partial<Record<Fabric, { unit: Unit; available: number; sent: number }>> = {};

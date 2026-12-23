@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAlerts, furthestStage, homeFor, stageLabel, uncoveredStages } from './logic';
+import { buildAlerts, canSeeDashboard, canSeeHistory, departmentsFor, furthestStage, homeFor, stageLabel, uncoveredStages } from './logic';
 import type { User } from './types';
 
 const progress = (p: Partial<Parameters<typeof furthestStage>[0]>) => ({
@@ -62,11 +62,23 @@ describe('buildAlerts', () => {
 });
 
 describe('roles', () => {
-  it('sends admins to the dashboard and department managers to products', () => {
+  it('sends admins to the dashboard and every manager to their own department', () => {
     expect(homeFor('ADMIN')).toBe('/');
-    expect(homeFor('ACCOUNT_MANAGER')).toBe('/');
+    expect(homeFor('ACCOUNT_MANAGER')).toBe('/production-orders');
     expect(homeFor('CUTTING_MANAGER')).toBe('/production-orders');
     expect(homeFor(undefined)).toBe('/products');
+  });
+
+  it('opens only their own department for every manager', () => {
+    expect(departmentsFor('CUTTING_MANAGER')).toEqual(['CUTTING']);
+    expect(departmentsFor('STITCHING_MANAGER')).toEqual(['STITCHING']);
+    expect(departmentsFor('JOB_WORK_MANAGER')).toEqual(['JOB_WORK']);
+    expect(departmentsFor('FINISHING_MANAGER')).toEqual(['FINISHING']);
+    const all = ['RAW_MATERIAL', 'CUTTING', 'STITCHING', 'JOB_WORK', 'FINISHING'];
+    expect(departmentsFor('ADMIN')).toEqual(all);
+    expect(departmentsFor('ACCOUNT_MANAGER')).toEqual(['RAW_MATERIAL']);
+    expect([canSeeDashboard('ADMIN'), canSeeDashboard('ACCOUNT_MANAGER'), canSeeHistory('ACCOUNT_MANAGER')]).toEqual([true, false, false]);
+    expect(departmentsFor(undefined)).toEqual([]);
   });
 
   it('lists departments without an active manager', () => {

@@ -26,10 +26,10 @@ interface RawMaterialDeliveriesProps {
   onChanged?: () => void;
 }
 
-/** Every raw material delivery of one product, newest first, from the product history. */
+/** Every raw material delivery of one product, newest first, from the raw material history. */
 export const RawMaterialDeliveries = ({ productCode, bundles, headingId, canEdit = false, onChanged }: RawMaterialDeliveriesProps) => {
   const t = useT();
-  const { data, error, loading, reload } = useApiData(() => api.history(productCode, 500), [productCode]);
+  const { data, error, loading, reload } = useApiData(() => api.departmentHistory('raw-material', productCode, 500), [productCode]);
   const deliveries = useMemo(() => (data ?? []).filter(isDeliveryEntry), [data]);
   const unitOf = (h: HistoryEntry): Unit => {
     const b = bundles.find((x) => x.item === h.item);

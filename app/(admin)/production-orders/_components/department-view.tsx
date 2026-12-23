@@ -15,17 +15,16 @@ import { useLiveUpdates } from '@/hooks/use-live-updates';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
-import { DASHBOARD_ROLES, STAGES } from '@/lib/constants';
+import { LIVE_ROLES, ITEMS, STAGES } from '@/lib/constants';
 import { correctionPath, historyCorrection } from '@/lib/corrections';
-import { deptSummary, rejectable, type DeptConfig } from '@/lib/departments';
+import { deptSummary, kaliSets, rejectable, type DeptConfig } from '@/lib/departments';
 import { formatDateTime, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
-import { useSizes } from '@/lib/sizes-store';
 import { toast } from '@/lib/toast-store';
 import type { Assignment, HistoryEntry, Role, StageCode } from '@/lib/types';
-import { canSeeHistory } from '@/lib/logic';
 import { AssignDrawer } from './assign-drawer';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
+import { FinishingSetsCard } from './finishing-sets';
 import { ProductList, useSelectedProduct } from './product-list';
 import { QtyLinesDrawer } from './qty-lines-drawer';
 import { RecordWorkDrawer } from './record-work-drawer';
@@ -59,36 +58,33 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = role === 'ADMIN' || role === MANAGER[config.code];
-  const showLog = canSeeHistory(role);
+  // The log, with its corrections, is for whoever runs this department: its manager and Admin.
+  const showLog = canEdit;
   const W = WORDS[config.code];
   const name = STAGE_NAME(config.code);
   const prevName = STAGE_NAME(config.prev);
   const nextName = config.next ? STAGE_NAME(config.next) : null;
-  const sizes = useSizes();
 
   const products = useApiData(() => api.listProducts(), []);
   const [code, choose] = useSelectedProduct(products.data?.products);
 
-  const detail = useApiData(
-    async () =>
-      code
-        ? Promise.all([
-            api.getProduct(code),
-            showLog ? api.history(code, 200) : Promise.resolve([] as HistoryEntry[]),
-            config.usesWorkers ? api.listAssignments(code, config.path) : Promise.resolve([] as Assignment[]),
-          ])
-        : null,
-    [code, config.code, showLog],
+  // Everything comes from this department's own route: its numbers, what is on its way here, its workers' pieces.
+  const detail = useApiData(async () => (code ? api.department(config.path, code) : null), [code, config.path]);
+  // This department's own entries (their ids are what a correction needs). Kept apart: the page still works without them.
+  const log = useApiData(
+    () => (code && showLog ? api.departmentHistory(config.path, code) : Promise.resolve([] as HistoryEntry[])),
+    [code, config.path, showLog],
   );
-  // Kali has no pieces of its own after Cutting: its set counts per department come from GET /production/:code.
-  const kaliOn = !!detail.data && detail.data[0].product.productCode === code && !!detail.data[0].product.hasKali;
-  const kali = useApiData(() => (code && kaliOn ? api.kali(code) : Promise.resolve(null)), [code, kaliOn]);
+  // Finishing only: sets formed from the finished pieces, and bundles.
+  const finishing = config.code === 'FINISHING';
+  const sets = useApiData(() => (code && finishing ? api.finishingSets(code) : Promise.resolve(null)), [code, finishing]);
   const reloadAll = useCallback(() => {
     void detail.reload();
     void products.reload();
-    void kali.reload();
-  }, [detail, products, kali]);
-  const live = useLiveUpdates(reloadAll, !!role && DASHBOARD_ROLES.includes(role));
+    void log.reload();
+    void sets.reload();
+  }, [detail, products, log, sets]);
+  const live = useLiveUpdates(reloadAll, !!role && LIVE_ROLES.includes(role));
 
   const [drawer, setDrawer] = useState<{ kind: DrawerKind; key: number; assignment: Assignment | null }>({
     kind: null,
@@ -102,28 +98,23 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   const openEdit = (target: EditTarget) => setEdit((e) => ({ target, open: true, key: e.key + 1 }));
   const closeEdit = () => setEdit((e) => ({ ...e, open: false }));
 
-  const current = detail.data && code && detail.data[0].product.productCode === code ? detail.data : null;
-  /** This department's Kali sets (only for a product with Kali). */
-  const kaliHere = kaliOn ? (kali.data?.byStage.find((k) => k.stage === config.code) ?? null) : null;
-  const summary = useMemo(() => (current ? deptSummary(config, current[0].stages, current[2], sizes) : null), [current, config, sizes]);
-  const history = useMemo(() => (current ? current[1].filter((h) => h.stage === name).slice(0, 20) : []), [current, name]);
-  // Sizes this product comes in, in the Sizes list's order. An older backend sends none: then every size.
-  const productSizes = useMemo(() => {
-    const own = current?.[0].product.sizes;
-    if (!own || own.length === 0) return sizes;
-    return [...sizes.filter((s) => own.includes(s)), ...own.filter((s) => !sizes.includes(s))];
-  }, [current, sizes]);
+  const current = detail.data && detail.data.productCode === code ? detail.data : null;
+  /** Date of the selected product, from the list on the left. */
+  const row = products.data?.products.find((p) => p.productCode === code);
+  const kaliPerTop = current?.product.hasKali ? Number(current.product.kaliPerTop) || 0 : 0;
+  const summary = useMemo(() => (current ? deptSummary(config, current, current.product.sizes) : null), [current, config]);
+  const history = log.loading ? [] : (log.data ?? []).slice(0, 20);
   const assignments = useMemo(
-    () => (current ? [...current[2]].sort((a, b) => Number(b.openQty > 0) - Number(a.openQty > 0)) : []),
+    () => (current ? [...current.assignments].sort((a, b) => Number(b.openQty > 0) - Number(a.openQty > 0)) : []),
     [current],
   );
 
   /** Correction of a log entry, or null when that kind of entry is corrected elsewhere (or not at all). */
   const editForHistory = (h: HistoryEntry): EditTarget | null => {
-    const kind = historyCorrection(h.action, config.path);
+    const kind = historyCorrection(h, config.path);
     if (!kind || h.qty == null || !current) return null;
     return {
-      path: correctionPath(kind, current[0].product.productCode, h.id, config.path),
+      path: correctionPath(kind, current.productCode, h.id, config.path),
       summary: `${h.item ? `${t(h.item)} ${h.size ?? ''}`.trim() : ''} · ${formatDateTime(h.at)}`,
       label: 'Pieces',
       valueKey: 'qty',
@@ -135,15 +126,18 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
     if (!current) return null;
     const outsourced = a.workType === 'OUTSOURCE';
     return {
-      path: correctionPath(outsourced ? 'outsource' : 'assignment', current[0].product.productCode, a.assignmentId, config.path),
-      summary: `${outsourced ? (a.companyName ?? t('Outsourced')) : (a.employeeName ?? t('No specific worker'))} · ${t(a.item)} ${a.size}`,
+      path: correctionPath(outsourced ? 'outsource' : 'assignment', current.productCode, a.assignmentId, config.path),
+      summary: `${outsourced ? (a.companyName ?? t('Outsourced')) : (a.employeeName ?? t('No specific worker'))} · ${`${t(a.item)} ${a.size ?? ''}`.trim()}`,
       label: 'Pieces given',
       valueKey: 'qty',
       current: a.assignedQty,
-      ...(outsourced ? { companyName: a.companyName ?? '' } : {}),
+      noZero: true,
+      // Both fields are always sent: the company, or the worker the pieces stay with.
+      ...(outsourced ? { companyName: a.companyName ?? '' } : { employeeId: a.employeeId }),
     };
   };
 
+  const kali = kaliSets(current?.summary ?? []);
   const T = summary?.totals;
   const lines = summary?.lines ?? [];
   const active = lines.filter((l) => l.toReceive || l.received);
@@ -153,16 +147,12 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   const waiting = lines.filter((l) => l.waiting > 0);
   const rejectLines = lines.filter((l) => rejectable(config, l) > 0).map((l) => ({ item: l.item, size: l.size, max: rejectable(config, l) }));
   const canReject = rejectLines.length > 0;
-  /** Stitching shows the no-size line and the size lines with different columns. */
-  const split = !!config.sizeOnAssign;
-  const num = (show: boolean, v: number, className?: string) => (
-    <TD className={cn('tabular text-right', className)}>{show ? formatNumber(v) : <span className="text-ink-muted">–</span>}</TD>
-  );
+  const num = (v: number, className?: string) => <TD className={cn('tabular text-right', className)}>{formatNumber(v)}</TD>;
 
   /** Success message; a department name in it is translated when shown, so it follows the language switch. */
   const saved = (key: string, vars: Record<string, string | number>) => {
     close();
-    const all: Record<string, string | number> = { code: current![0].product.productCode, ...vars };
+    const all: Record<string, string | number> = { code: current!.productCode, ...vars };
     toast(() => tNow(key, { ...all, ...(typeof all.dept === 'string' ? { dept: tNow(all.dept) } : {}) }));
     reloadAll();
   };
@@ -224,15 +214,13 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
             {/* Product + actions */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <ProductImage src={current[0].product.imageUrl} code={current[0].product.productCode} size="md" />
+                <ProductImage src={current.product.imageUrl} code={current.productCode} size="md" />
                 <div>
-                  <h2 className="text-title text-ink">{current[0].product.productCode}</h2>
+                  <h2 className="text-title text-ink">{current.productCode}</h2>
                   <p className="flex flex-wrap items-center gap-2 text-caption text-ink-muted">
-                    {t('Product added {date}', { date: formatShortDate(current[0].product.receivedAt.slice(0, 10)) })}
-                    {current[0].product.hasKali && Number(current[0].product.kaliPerTop) > 0 && (
-                      <Badge tone="production">{t('Kali ({n})', { n: Number(current[0].product.kaliPerTop) })}</Badge>
-                    )}
-                    {!!role && DASHBOARD_ROLES.includes(role) && (
+                    {row && t('Product added {date}', { date: formatShortDate(row.receivedAt.slice(0, 10)) })}
+                    {kaliPerTop > 0 && <Badge tone="production">{t('Kali ({n})', { n: kaliPerTop })}</Badge>}
+                    {!!role && LIVE_ROLES.includes(role) && (
                       <Badge tone={live ? 'ok' : 'muted'}>{live ? t('Live') : t('Not live')}</Badge>
                     )}
                   </p>
@@ -274,25 +262,22 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
               </div>
             </div>
 
-            {kaliHere && (
+            {kaliPerTop > 0 && (
               <section
                 aria-label={t('Kali sets in {dept}', { dept: t(name) })}
                 className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-md border border-production-200 bg-production-50 px-4 py-2.5 text-caption"
               >
-                <span className="text-label text-production-700">
-                  {t('Kali sets ({n} pieces each)', { n: Number(current[0].product.kaliPerTop) })}
-                </span>
+                <span className="text-label text-production-700">{t('Kali sets ({n} pieces each)', { n: kaliPerTop })}</span>
                 {(
                   [
-                    ['Received', kaliHere.setsReceived],
-                    ['Here now', kaliHere.setsInDepartment],
-                    ['Done', kaliHere.setsDone],
-                    ['Sent on', kaliHere.setsSent],
-                    ...(kaliHere.setsPacked !== undefined && kaliHere.setsPacked !== null ? [['Packed', kaliHere.setsPacked] as const] : []),
+                    ['Received', kali.received],
+                    ['Here now', kali.here],
+                    ['Done', kali.done],
+                    ...(finishing ? [] : [['Sent on', kali.sent] as const]),
                   ] as const
                 ).map(([k, v]) => (
                   <span key={k} className="text-ink-muted">
-                    {t(k)} <span className="tabular font-semibold text-ink">{formatNumber(Number(v) || 0)}</span>
+                    {t(k)} <span className="tabular font-semibold text-ink">{formatNumber(v)}</span>
                   </span>
                 ))}
               </section>
@@ -404,7 +389,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                                 label={t('Edit {name}, {item} {size}', {
                                   name: a.workType === 'OUTSOURCE' ? (a.companyName ?? t('Outsourced')) : (a.employeeName ?? t('No specific worker')),
                                   item: t(a.item),
-                                  size: a.size,
+                                  size: a.size ?? '',
                                 })}
                                 onClick={() => {
                                   const target = editForAssignment(a);
@@ -421,7 +406,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                                 aria-label={t('Record work for {name}, {item} {size}', {
                                   name: a.employeeName ?? t('No specific worker'),
                                   item: t(a.item),
-                                  size: a.size,
+                                  size: a.size ?? '',
                                 })}
                               >
                                 <CheckCheck aria-hidden size={16} strokeWidth={1.8} />
@@ -435,6 +420,17 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                   </Table>
                 )}
               </Card>
+            )}
+
+            {finishing && (
+              <FinishingSetsCard
+                productCode={current.productCode}
+                items={current.product.items ?? ITEMS}
+                sets={sets.loading ? null : sets.data}
+                error={sets.error}
+                canEdit={canEdit}
+                onSaved={saved}
+              />
             )}
 
             {/* Per item and size */}
@@ -457,7 +453,6 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       {config.usesWorkers ? (
                         <>
                           <TH className="text-right">{t('Not assigned')}</TH>
-                          {split && <TH className="text-right">{t('Given out')}</TH>}
                           <TH className="text-right">{t(W.withWorkers)}</TH>
                           <TH className="text-right">{t('Finished')}</TH>
                         </>
@@ -477,49 +472,45 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                     </tr>
                   </THead>
                   <TBody>
-                    {active.map((l) => {
-                      // Stitching: the no-size line holds what arrived; size lines hold what tailors work on.
-                      const arrive = !split || l.pool;
-                      const work = !split || !l.pool;
-                      return (
-                        <TR key={l.key}>
-                          <TD>{t(l.item)}</TD>
-                          <TD className="whitespace-nowrap">{l.size ?? <span className="text-ink-muted">{t('No size yet')}</span>}</TD>
-                          {num(arrive, l.toReceive, l.toReceive > 0 ? 'font-semibold text-warning' : undefined)}
-                          {num(arrive, l.received)}
-                          {config.usesWorkers ? (
-                            <>
-                              {num(arrive, l.notAssigned)}
-                              {split && num(true, l.pool ? l.sizedOut : l.received)}
-                              {num(work, l.withWorkers)}
-                              {num(work, l.done)}
-                            </>
-                          ) : (
-                            <>
-                              {num(true, l.waiting)}
-                              {num(true, l.done, 'font-semibold text-ink')}
-                            </>
-                          )}
-                          {num(true, l.rejected, l.rejected > 0 ? 'text-danger' : undefined)}
-                          {config.usesWorkers && (
-                            <>
-                              {num(work, l.sent)}
-                              {num(work, l.ready, l.ready > 0 ? 'font-semibold text-ink' : undefined)}
-                            </>
-                          )}
-                        </TR>
-                      );
-                    })}
+                    {active.map((l) => (
+                      <TR key={l.key}>
+                        <TD>{t(l.item)}</TD>
+                        <TD className="whitespace-nowrap">{l.size ?? <span className="text-ink-muted">–</span>}</TD>
+                        {num(l.toReceive, l.toReceive > 0 ? 'font-semibold text-warning' : undefined)}
+                        {num(l.received)}
+                        {config.usesWorkers ? (
+                          <>
+                            {num(l.notAssigned)}
+                            {num(l.withWorkers)}
+                            {num(l.done)}
+                          </>
+                        ) : (
+                          <>
+                            {num(l.waiting)}
+                            {num(l.done, 'font-semibold text-ink')}
+                          </>
+                        )}
+                        {num(l.rejected, l.rejected > 0 ? 'text-danger' : undefined)}
+                        {config.usesWorkers && (
+                          <>
+                            {num(l.sent)}
+                            {num(l.ready, l.ready > 0 ? 'font-semibold text-ink' : undefined)}
+                          </>
+                        )}
+                      </TR>
+                    ))}
                   </TBody>
                 </Table>
               )}
             </Card>
 
-            {/* Log (Admin only) */}
+            {/* Log */}
             {showLog && (
             <Card>
               <CardHeader title={t('Recent {dept} entries', { dept: t(name) })} subtitle={t('Latest first')} />
-              {history.length === 0 ? (
+              {log.error ? (
+                <p role="alert" className="px-4 pb-5 pt-2 text-body text-danger sm:px-6">{log.error}</p>
+              ) : history.length === 0 ? (
                 <p className="px-4 pb-5 pt-2 text-body text-ink-muted sm:px-6">{t('No entries yet.')}</p>
               ) : (
                 <ul className="divide-y divide-border">
@@ -587,14 +578,9 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                   open={drawer.kind === 'receive'}
                   formId="receive-pieces-form"
                   idPrefix="recv"
-                  hideSize={split}
                   title="Receive pieces · {code}"
-                  titleVars={{ code: current[0].product.productCode }}
-                  description={
-                    split
-                      ? 'Count the complete sets that arrived from {dept}. They have no size yet: the size is chosen when giving them to a tailor.'
-                      : 'Count the pieces that arrived from {dept} and enter them here.'
-                  }
+                  titleVars={{ code: current.productCode }}
+                  description="Count the pieces that arrived from {dept} and enter them here."
                   descriptionVars={{ dept: t(prevName) }}
                   maxLabel="Sent, not received"
                   inputLabel="Received now"
@@ -606,7 +592,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                   overKey="Only {n} were sent and not received yet"
                   emptyKey="Enter the pieces received"
                   lines={toReceive.map((l) => ({ item: l.item, size: l.size, max: l.toReceive }))}
-                  submit={(entries, key) => api.receivePieces(current[0].product.productCode, config.path, entries, key)}
+                  submit={(entries, key) => api.receivePieces(current.productCode, config.path, entries, key)}
                   onClose={close}
                   onSaved={(n) => saved('{code}: {n} pieces received', { n: formatNumber(n) })}
                 />
@@ -614,7 +600,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                   key={`reject-${drawer.key}`}
                   open={drawer.kind === 'reject'}
                   config={config}
-                  productCode={current[0].product.productCode}
+                  productCode={current.productCode}
                   lines={rejectLines}
                   onClose={close}
                   onSaved={(n) => saved('{code}: {n} pieces rejected', { n: formatNumber(n) })}
@@ -625,9 +611,8 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       key={`assign-${drawer.key}`}
                       open={drawer.kind === 'assign'}
                       config={config}
-                      productCode={current[0].product.productCode}
+                      productCode={current.productCode}
                       lines={toAssign}
-                      sizes={productSizes}
                       onClose={close}
                       onSaved={(n, worker) =>
                         worker
@@ -638,6 +623,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                     <RecordWorkDrawer
                       key={`work-${drawer.key}`}
                       open={drawer.kind === 'work'}
+                      stagePath={config.path}
                       assignment={drawer.assignment}
                       onClose={close}
                       onSaved={(done, rejected) =>
@@ -652,7 +638,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       formId="dept-send-form"
                       idPrefix="dsend"
                       title="Send to {dept} · {code}"
-                      titleVars={{ code: current[0].product.productCode, dept: t(nextName!) }}
+                      titleVars={{ code: current.productCode, dept: t(nextName!) }}
                       description="Enter how many finished pieces go to {dept} now. {dept} then marks them as received."
                       descriptionVars={{ dept: t(nextName!) }}
                       maxLabel="Ready"
@@ -665,7 +651,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       overKey="Only {n} ready to send"
                       emptyKey="Enter the pieces to send"
                       lines={toSend.map((l) => ({ item: l.item, size: l.size, max: l.ready }))}
-                      submit={(entries, key) => api.transferPieces(current[0].product.productCode, config.path, entries, key)}
+                      submit={(entries, key) => api.transferPieces(current.productCode, config.path, entries, key)}
                       onClose={close}
                       onSaved={(n) => saved('{code}: {n} pieces sent to {dept}', { n: formatNumber(n), dept: nextName! })}
                     />
@@ -677,7 +663,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                     formId="complete-form"
                     idPrefix="pack"
                     title="Mark finished & packed · {code}"
-                    titleVars={{ code: current[0].product.productCode }}
+                    titleVars={{ code: current.productCode }}
                     description="Enter the pieces that are finished and packed. They are then ready to dispatch."
                     maxLabel="Waiting"
                     inputLabel="Packed now"
@@ -689,7 +675,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                     overKey="Only {n} pieces are waiting here"
                     emptyKey="Enter the pieces packed"
                     lines={waiting.map((l) => ({ item: l.item, size: l.size, max: l.waiting }))}
-                    submit={(entries, key) => api.completePieces(current[0].product.productCode, entries, key)}
+                    submit={(entries, key) => api.completePieces(current.productCode, entries, key)}
                     onClose={close}
                     onSaved={(n) => saved('{code}: {n} pieces packed', { n: formatNumber(n) })}
                   />

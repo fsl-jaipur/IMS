@@ -226,7 +226,7 @@ export const RejectionsReport = ({ codes, productCode, onProductChange }: Reject
                     <TD className="whitespace-nowrap text-ink-muted">{formatDateTime(r.at)}</TD>
                     <TD className="whitespace-nowrap">{r.productCode}</TD>
                     <TD className="whitespace-nowrap">{t(r.stage)}</TD>
-                    <TD className="whitespace-nowrap">{r.part ? `${t(r.item ?? '')} · ${t(r.part)}` : r.item ? `${t(r.item)} ${r.size ?? ''}` : '–'}</TD>
+                    <TD className="whitespace-nowrap">{r.part ? `${t(r.item ?? '')} · ${t(r.part)} ${r.size ?? ''}` : r.item ? `${t(r.item)} ${r.size ?? ''}` : '–'}</TD>
                     <TD className="tabular whitespace-nowrap text-right">
                       {r.pieces != null
                         ? tn(t, r.pieces, '{n} piece', '{n} pieces', { n: formatNumber(r.pieces) })

@@ -15,51 +15,112 @@ import { useLiveUpdates } from '@/hooks/use-live-updates';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
-import { DASHBOARD_ROLES, ITEMS } from '@/lib/constants';
+import { LIVE_ROLES, itemHasSize } from '@/lib/constants';
 import { correctionPath, historyCorrection } from '@/lib/corrections';
-import { bundlesAtCutting, cuttingSummary, partsFor } from '@/lib/cutting';
+import { fabricsAtCutting, partsFor, shortParts, type ItemCut } from '@/lib/cutting';
 import { formatDateTime, formatMeters, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
-import { canSeeHistory } from '@/lib/logic';
-import { productFabrics, productItems } from '@/lib/products';
-import type { Bundle, Fabric, HistoryEntry, Part } from '@/lib/types';
+import { productFabrics } from '@/lib/products';
+import type { HistoryEntry, Part } from '@/lib/types';
 import { ProductList, useSelectedProduct } from './product-list';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { balancesByFabric, CuttingMaterialCard, ReceiveAtCuttingDrawer } from './cutting-material';
 import { RecordCuttingDrawer } from './record-cutting-drawer';
-import { SendPiecesDrawer } from './send-pieces-drawer';
+import { SendPiecesDrawer, readyLines } from './send-pieces-drawer';
 import { Loader } from '@/components/ui/loader';
 
-const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', SEND_TO_CUTTING: 'Material from store' };
-const NO_LINING = { topHasLining: false, bottomHasLining: false };
+const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', CUTTING_RECEIVE: 'Material received' };
 /** Entries visible in the log before it scrolls. */
 const LOG_VISIBLE_ROWS = 5;
-const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok', SEND_TO_CUTTING: 'fabric' } as const;
+const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok', CUTTING_RECEIVE: 'fabric' } as const;
+
+/** One item of the Parts cut card: a row per size with the pieces of each part, and the complete sets they make. */
+const ItemSizes = ({ item: i, kaliPerTop }: { item: ItemCut; kaliPerTop: number }) => {
+  const t = useT();
+  const sized = itemHasSize(i.item);
+  const rejected = i.parts.filter((p) => p.rejected > 0);
+  const needed = i.parts.filter((p) => p.required).map((p) => p.part);
+  // The Dupatta is its own only part: Complete already shows it.
+  const columns = sized ? i.parts : [];
+  return (
+    <section aria-label={t(i.item)} className="rounded-md border border-border">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2">
+        <h3 className="text-heading text-ink">{t(i.item)}</h3>
+        <p className="tabular text-label text-ink">{tn(t, i.sets, '{n} complete set', '{n} complete sets', { n: formatNumber(i.sets) })}</p>
+      </div>
+      <Table label={t('{item} by size', { item: t(i.item) })}>
+        <THead>
+          <tr>
+            {sized && <TH>{t('Size')}</TH>}
+            {columns.map((p) => (
+              <TH key={p.part} className="text-right">
+                {t(p.part)}
+              </TH>
+            ))}
+            <TH className="text-right">{t('Complete')}</TH>
+            <TH className="text-right">{t('Sent')}</TH>
+            <TH className="text-right">{t('Ready')}</TH>
+          </tr>
+        </THead>
+        <TBody>
+          {i.sizes.map((s) => {
+            const short = shortParts(s.cut, needed, kaliPerTop);
+            return (
+              <TR key={s.size ?? 'none'} className="align-top">
+                {sized && <TD className="text-label text-ink">{s.size ?? <span className="text-ink-muted">{t('No size')}</span>}</TD>}
+                {columns.map((p) => {
+                  const extra = s.extra[p.part] ?? 0;
+                  return (
+                    <TD key={p.part} className={cn('tabular text-right', short.includes(p.part) && 'font-semibold text-warning')}>
+                      {formatNumber(s.cut[p.part] ?? 0)}
+                      {short.includes(p.part) && <span className="block whitespace-nowrap text-caption">{t('Fewest')}</span>}
+                      {extra > 0 && <span className="block whitespace-nowrap text-caption font-normal text-ink-muted">{t('{n} extra', { n: formatNumber(extra) })}</span>}
+                    </TD>
+                  );
+                })}
+                <TD className="tabular text-right font-semibold text-ink">{formatNumber(s.sets)}</TD>
+                <TD className="tabular text-right">{formatNumber(s.sent)}</TD>
+                <TD className={cn('tabular text-right', s.ready > 0 ? 'font-semibold text-ink' : 'text-ink-muted')}>{formatNumber(s.ready)}</TD>
+              </TR>
+            );
+          })}
+        </TBody>
+      </Table>
+      {rejected.length > 0 && (
+        <p className="border-t border-border px-3 py-2 text-caption text-danger">
+          {t('Rejected')}: {rejected.map((p) => `${t(p.part)} ${formatNumber(p.rejected)}`).join(' · ')}
+        </p>
+      )}
+    </section>
+  );
+};
 
 export const CuttingView = () => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = role === 'ADMIN' || role === 'CUTTING_MANAGER';
-  const showLog = canSeeHistory(role);
+  // The log, with its corrections, is for whoever runs this department: its manager and Admin.
+  const showLog = canEdit;
 
   const products = useApiData(() => api.listProducts(), []);
   const [code, choose] = useSelectedProduct(products.data?.products);
 
-  const detail = useApiData(
-    async () => (code ? Promise.all([api.getProduct(code), showLog ? api.history(code, 100) : Promise.resolve([] as HistoryEntry[])]) : null),
+  // Everything Cutting needs comes from its own route: parts, sets, fabric and receipts.
+  const detail = useApiData(async () => (code ? api.cutting(code) : null), [code]);
+  // Its own entries (their ids are what a correction needs). Kept apart: the page still works without them.
+  const log = useApiData(
+    () => (code && showLog ? api.departmentHistory('cutting', code, 100) : Promise.resolve([] as HistoryEntry[])),
     [code, showLog],
   );
-  // Fabric Cutting has accepted. Kept apart: an older backend without the receive step still shows the page.
-  const receipts = useApiData(async () => (code ? api.cuttingReceipts(code) : null), [code]);
   const reloadAll = useCallback(() => {
     void detail.reload();
     void products.reload();
-    void receipts.reload();
-  }, [detail, products, receipts]);
+    void log.reload();
+  }, [detail, products, log]);
 
   // Only Admin and Account manager may open the live stream (backend rule); others refresh by hand.
-  const live = useLiveUpdates(reloadAll, !!role && DASHBOARD_ROLES.includes(role));
+  const live = useLiveUpdates(reloadAll, !!role && LIVE_ROLES.includes(role));
 
   const [drawer, setDrawer] = useState<{ kind: 'cut' | 'send' | 'receive' | null; key: number }>({ kind: null, key: 0 });
   const open = (kind: 'cut' | 'send' | 'receive') => setDrawer((d) => ({ kind, key: d.key + 1 }));
@@ -68,43 +129,24 @@ export const CuttingView = () => {
   const openEdit = (target: EditTarget) => setEdit((e) => ({ target, open: true, key: e.key + 1 }));
   const closeEdit = () => setEdit((e) => ({ ...e, open: false }));
 
-  const current = detail.data && code && detail.data[0].product.productCode === code ? detail.data : null;
-  const lining = current
-    ? {
-        topHasLining: !!current[0].product.topHasLining,
-        bottomHasLining: !!current[0].product.bottomHasLining,
-        hasKali: !!current[0].product.hasKali,
-      }
-    : NO_LINING;
-  /** Kali pieces per Top (one Kali set), when the product has Kali. */
-  const kaliPerTop = current?.[0].product.hasKali ? Number(current[0].product.kaliPerTop) || 0 : 0;
-  const summary = useMemo(
-    () =>
-      current
-        ? cuttingSummary(current[0].stages, current[0].cuttingParts, {
-            topHasLining: !!current[0].product.topHasLining,
-            bottomHasLining: !!current[0].product.bottomHasLining,
-            hasKali: !!current[0].product.hasKali,
-          })
-        : null,
-    [current],
-  );
-  // Only the product's own components; Cutting can cut what the store has sent to it.
-  const items = useMemo(() => (current ? (productItems(current[0].product) ?? ITEMS) : ITEMS), [current]);
-  // Fabric bundles it takes: its components plus Top Lining / Bottom Lining when that component has lining.
-  const fabrics = useMemo(() => (current ? productFabrics(current[0].product) : ITEMS), [current]);
-  const bundles = useMemo(() => (current ? bundlesAtCutting(current[0].rawMaterials, fabrics) : {}), [current, fabrics]);
-  const balances = useMemo(
-    () => (receipts.data && !receipts.error && code ? balancesByFabric(receipts.data.fabric) : null),
-    [receipts.data, receipts.error, code],
-  );
-  const history = useMemo(
-    () => (current ? current[1].filter((h: HistoryEntry) => h.stage === 'Cutting').slice(0, 50) : []),
-    [current],
-  );
-  const activeItems = summary?.items.filter((i) => i.parts.some((p) => p.cut || p.rejected) || i.sent) ?? [];
-  const readyItems = summary?.items.filter((i) => i.ready > 0) ?? [];
-  const parts = partsFor(lining, undefined, items);
+  const current = detail.data && detail.data.productCode === code ? detail.data : null;
+  /** Photo and date of the selected product, from the list on the left. */
+  const row = products.data?.products.find((p) => p.productCode === code);
+  const items = useMemo(() => (current?.items ?? []).map((i) => i.item), [current]);
+  // Fabric it takes: its components plus Top Lining / Bottom Lining when that component has lining.
+  const fabrics = useMemo(() => (current ? productFabrics({ items, ...current.lining }) : []), [current, items]);
+  const balances = useMemo(() => balancesByFabric(current?.fabric ?? []), [current]);
+  // Cutting cuts only fabric it has received.
+  const received = useMemo(() => fabricsAtCutting(current?.fabric ?? []), [current]);
+  const notReceived = useMemo(() => fabrics.filter((f) => (balances[f]?.sent ?? 0) > 0 && !received[f]), [fabrics, balances, received]);
+  const hasFabric = items.some((i) => received[i]);
+  const sentButNotReceived = !hasFabric && notReceived.length > 0;
+  /** Some fabric was sent to Cutting and is not received yet. */
+  const waitingFabric = fabrics.some((f) => (balances[f]?.notYetReceived ?? 0) > 0);
+  const history = useMemo(() => (log.loading ? [] : (log.data ?? []).slice(0, 50)), [log.loading, log.data]);
+  const activeItems = current?.items.filter((i) => i.parts.some((p) => p.cut || p.rejected) || i.sent) ?? [];
+  const toSend = readyLines(current?.items ?? []);
+  const parts = current ? partsFor(current.lining, undefined, items) : [];
   const partLabel = (p: Part) => t(p);
   const shownHistory = history;
   // The log shows 5 entries at a time and scrolls for the rest (rows differ in height, so measure them).
@@ -126,14 +168,13 @@ export const CuttingView = () => {
 
   /** Correction of a cutting log entry: pieces (cut, rejected, sets sent) or fabric meters. */
   const editFor = (h: HistoryEntry): EditTarget | null => {
-    const kind = historyCorrection(h.action, 'cutting');
+    const kind = historyCorrection(h, 'cutting');
     if (!kind || !current) return null;
-    const code = current[0].product.productCode;
     const fabricOnly = h.qty == null && h.meters != null;
     if (h.qty == null && !fabricOnly) return null;
     return {
-      path: correctionPath(kind, code, h.id, 'cutting'),
-      summary: `${t(ACTION_LABEL[h.action] ?? h.action)} · ${h.part ? partLabel(h.part) : h.item ? t(h.item) : ''} · ${formatDateTime(h.at)}`,
+      path: correctionPath(kind, current.productCode, h.id, 'cutting'),
+      summary: `${t(ACTION_LABEL[h.action] ?? h.action)} · ${`${h.part ? partLabel(h.part) : h.item ? t(h.item) : ''} ${h.size ?? ''}`.trim()} · ${formatDateTime(h.at)}`,
       label: fabricOnly ? 'Meters' : 'Pieces',
       decimals: fabricOnly,
       valueKey: fabricOnly ? 'meters' : 'qty',
@@ -141,22 +182,6 @@ export const CuttingView = () => {
       ...(h.action === 'REJECT' ? { reason: h.reason } : {}),
     };
   };
-  // Cutting cuts only fabric it has received. Without the receive step (older backend), sent is enough.
-  const receivedBundles = useMemo(
-    () =>
-      balances
-        ? (Object.fromEntries(
-            Object.entries(bundles).filter(([f]) => (balances[f as Fabric]?.received ?? 0) > 0),
-          ) as Partial<Record<Fabric, Bundle>>)
-        : bundles,
-    [bundles, balances],
-  );
-  const notReceived = useMemo(() => fabrics.filter((f) => bundles[f] && !receivedBundles[f]), [fabrics, bundles, receivedBundles]);
-  const hasFabric = items.some((i) => receivedBundles[i]);
-  const sentButNotReceived = !hasFabric && items.some((i) => bundles[i]);
-  /** Some fabric was sent to Cutting and is not received yet. */
-  const waitingFabric = !!balances && fabrics.some((f) => (balances[f]?.notYetReceived ?? 0) > 0);
-
   if (products.error && !products.data) {
     return (
       <Card>
@@ -211,15 +236,15 @@ export const CuttingView = () => {
           <>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <ProductImage src={current[0].product.imageUrl} code={current[0].product.productCode} size="md" />
+                <ProductImage src={row?.imageUrl ?? null} code={current.productCode} size="md" />
                 <div>
-                  <h2 className="text-title text-ink">{current[0].product.productCode}</h2>
+                  <h2 className="text-title text-ink">{current.productCode}</h2>
                   <p className="flex flex-wrap items-center gap-2 text-caption text-ink-muted">
-                    {t('Product added {date}', { date: formatShortDate(current[0].product.receivedAt.slice(0, 10)) })}
-                    {lining.topHasLining && <Badge tone="fabric">{t('Top has lining')}</Badge>}
-                    {lining.bottomHasLining && <Badge tone="fabric">{t('Bottom has lining')}</Badge>}
-                    {kaliPerTop > 0 && <Badge tone="production">{t('Kali ({n})', { n: kaliPerTop })}</Badge>}
-                    {!!role && DASHBOARD_ROLES.includes(role) && (
+                    {row && t('Product added {date}', { date: formatShortDate(row.receivedAt.slice(0, 10)) })}
+                    {current.lining.hasTopLining && <Badge tone="fabric">{t('Top has lining')}</Badge>}
+                    {current.lining.hasBottomLining && <Badge tone="fabric">{t('Bottom has lining')}</Badge>}
+                    {current.kaliPerTop > 0 && <Badge tone="production">{t('Kali ({n})', { n: current.kaliPerTop })}</Badge>}
+                    {!!role && LIVE_ROLES.includes(role) && (
                       <Badge tone={live ? 'ok' : 'muted'}>{live ? t('Live') : t('Not live')}</Badge>
                     )}
                   </p>
@@ -232,18 +257,16 @@ export const CuttingView = () => {
                 {canEdit && (
                   <>
                     {/* First step in Cutting: accept what the store sent. Highlighted while something is waiting. */}
-                    {balances && (
-                      <Button
-                        variant={waitingFabric ? 'primary' : 'secondary'}
-                        onClick={() => open('receive')}
-                        disabled={!waitingFabric}
-                        title={waitingFabric ? undefined : t('Everything sent to Cutting has been received.')}
-                      >
-                        <PackageCheck aria-hidden size={16} strokeWidth={1.8} />
-                        {t('Receive material')}
-                      </Button>
-                    )}
-                    <Button onClick={() => open('send')} disabled={readyItems.length === 0}>
+                    <Button
+                      variant={waitingFabric ? 'primary' : 'secondary'}
+                      onClick={() => open('receive')}
+                      disabled={!waitingFabric}
+                      title={waitingFabric ? undefined : t('Everything sent to Cutting has been received.')}
+                    >
+                      <PackageCheck aria-hidden size={16} strokeWidth={1.8} />
+                      {t('Receive material')}
+                    </Button>
+                    <Button onClick={() => open('send')} disabled={toSend.length === 0}>
                       <Send aria-hidden size={16} strokeWidth={1.8} />
                       {t('Send to Stitching')}
                     </Button>
@@ -268,32 +291,27 @@ export const CuttingView = () => {
               <StatCard
                 tone="production"
                 label={t('Complete sets')}
-                value={formatNumber(summary!.totals.sets)}
+                value={formatNumber(current.totals.sets)}
                 unit={t('sets')}
-                note={t('Every part cut, no size')}
+                note={t('Every part cut in the same size')}
               />
-              <StatCard tone="warn" label={t('Ready to send')} value={formatNumber(summary!.totals.ready)} unit={t('sets')} note={t('Complete, not sent yet')} />
+              <StatCard tone="warn" label={t('Ready to send')} value={formatNumber(current.totals.ready)} unit={t('sets')} note={t('Complete, not sent yet')} />
               <StatCard
                 tone="ok"
                 label={t('Sent to Stitching')}
-                value={formatNumber(summary!.totals.sent)}
+                value={formatNumber(current.totals.sent)}
                 unit={t('sets')}
-                note={
-                  summary!.totals.notReceived > 0
-                    ? t('{n} not received by Stitching yet', { n: formatNumber(summary!.totals.notReceived) })
-                    : t('All received by Stitching')
-                }
-                noteTone={summary!.totals.notReceived > 0 ? 'warn' : 'default'}
+                note={t('Handed over by Cutting')}
               />
-              <StatCard tone="bad" label={t('Rejected')} value={formatNumber(summary!.totals.rejected)} unit={t('pcs')} note={t('Every rejection has a reason')} />
+              <StatCard tone="bad" label={t('Rejected')} value={formatNumber(current.totals.rejected)} unit={t('pcs')} note={t('Every rejection has a reason')} />
             </section>
 
-            <CuttingMaterialCard fabrics={fabrics} bundles={bundles} balances={balances} />
+            <CuttingMaterialCard fabrics={fabrics} balances={balances} />
 
             <Card className="mb-6">
               <CardHeader
                 title={t('Parts cut')}
-                subtitle={tn(t, summary!.totals.sets, '{n} complete set', '{n} complete sets', { n: formatNumber(summary!.totals.sets) })}
+                subtitle={tn(t, current.totals.sets, '{n} complete set', '{n} complete sets', { n: formatNumber(current.totals.sets) })}
               />
               {activeItems.length === 0 ? (
                 <EmptyState
@@ -302,60 +320,9 @@ export const CuttingView = () => {
                   message={canEdit && hasFabric ? t('Use Record cutting after each cutting session.') : t('Numbers appear here once Cutting records pieces.')}
                 />
               ) : (
-                <div className="grid gap-4 px-4 pb-5 pt-3 sm:px-6 xl:grid-cols-3">
+                <div className="flex flex-col gap-4 px-4 pb-5 pt-3 sm:px-6">
                   {activeItems.map((i) => (
-                    <section key={i.item} aria-label={t(i.item)} className="rounded-md border border-border">
-                      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border px-3 py-2">
-                        <h3 className="text-heading text-ink">{t(i.item)}</h3>
-                        <p className="tabular text-label text-ink">
-                          {tn(t, i.sets, '{n} complete set', '{n} complete sets', { n: formatNumber(i.sets) })}
-                        </p>
-                      </div>
-                      <Table label={t('{item} parts', { item: t(i.item) })}>
-                        <THead>
-                          <tr>
-                            <TH>{t('Part')}</TH>
-                            <TH className="text-right">{t('Cut')}</TH>
-                            <TH className="text-right">{t('Rejected')}</TH>
-                          </tr>
-                        </THead>
-                        <TBody>
-                          {i.parts.map((p) => (
-                            <TR key={p.part}>
-                              <TD>
-                                {p.kali ? t('Kali ({n} per set)', { n: p.kali.perSet || kaliPerTop }) : partLabel(p.part)}
-                                {/* Kali is cut in single pieces: show the whole sets they make, and what is left over. */}
-                                {p.kali && (
-                                  <span className="block text-caption text-ink-muted">
-                                    {tn(t, p.kali.sets, '{n} set', '{n} sets', { n: formatNumber(p.kali.sets) })}
-                                    {p.kali.leftover > 0 && ` · ${t('{n} left over', { n: formatNumber(p.kali.leftover) })}`}
-                                  </span>
-                                )}
-                                {i.short.includes(p.part) && <span className="block text-caption text-warning">{t('Fewest cut')}</span>}
-                                {!p.required && <span className="block text-caption text-ink-muted">{t('Not needed for this style')}</span>}
-                              </TD>
-                              <TD className={cn('tabular text-right', i.short.includes(p.part) && 'font-semibold text-warning')}>{formatNumber(p.cut)}</TD>
-                              <TD className={cn('tabular text-right', p.rejected > 0 && 'text-danger')}>{formatNumber(p.rejected)}</TD>
-                            </TR>
-                          ))}
-                        </TBody>
-                      </Table>
-                      <dl className="grid grid-cols-2 gap-2 border-t border-border px-3 py-2 text-caption">
-                        <div>
-                          <dt className="text-ink-muted">{t('Sent to Stitching')}</dt>
-                          <dd className="tabular text-label text-ink">
-                            {formatNumber(i.sent)}
-                            {i.notReceived > 0 && (
-                              <span className="block text-caption font-normal text-warning">{t('{n} not received yet', { n: formatNumber(i.notReceived) })}</span>
-                            )}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt className="text-ink-muted">{t('Ready to send')}</dt>
-                          <dd className={cn('tabular text-label', i.ready > 0 ? 'font-semibold text-ink' : 'text-ink-muted')}>{formatNumber(i.ready)}</dd>
-                        </div>
-                      </dl>
-                    </section>
+                    <ItemSizes key={i.item} item={i} kaliPerTop={current.kaliPerTop} />
                   ))}
                 </div>
               )}
@@ -364,7 +331,9 @@ export const CuttingView = () => {
             {showLog && (
             <Card>
               <CardHeader title={t('Recent cutting entries')} subtitle={t('Latest first')} />
-              {history.length === 0 ? (
+              {log.error ? (
+                <p role="alert" className="px-4 pb-5 pt-2 text-body text-danger sm:px-6">{log.error}</p>
+              ) : history.length === 0 ? (
                 <p className="px-4 pb-5 pt-2 text-body text-ink-muted sm:px-6">{t('No entries yet.')}</p>
               ) : (
                 <ul ref={logRef} className="divide-y divide-border overflow-y-auto" style={logHeight ? { maxHeight: logHeight } : undefined}>
@@ -377,7 +346,7 @@ export const CuttingView = () => {
                           <Badge tone={ACTION_TONE[h.action as keyof typeof ACTION_TONE] ?? 'muted'}>
                             {t(ACTION_LABEL[h.action] ?? h.action)}
                           </Badge>
-                          {h.part ? partLabel(h.part) : h.item ? t(h.item) : null}
+                          {h.part ? partLabel(h.part) : h.item ? t(h.item) : null} {h.size}
                           {h.qty != null &&
                             (h.action === 'TRANSFER' ? (
                               <span className="tabular">· {tn(t, h.qty, '{n} set', '{n} sets', { n: formatNumber(h.qty) })}</span>
@@ -429,16 +398,17 @@ export const CuttingView = () => {
                 <RecordCuttingDrawer
                   key={`cut-${drawer.key}`}
                   open={drawer.kind === 'cut'}
-                  productCode={current[0].product.productCode}
-                  bundles={receivedBundles}
+                  productCode={current.productCode}
+                  fabrics={received}
                   notReceived={notReceived}
-                  kaliPerTop={kaliPerTop}
+                  kaliPerTop={current.kaliPerTop}
                   items={items}
                   parts={parts}
+                  sizes={current.sizes}
                   onClose={close}
                   onSaved={({ cut, rejected }) => {
                     close();
-                    const vars = { code: current[0].product.productCode, cut: formatNumber(cut), rejected: formatNumber(rejected) };
+                    const vars = { code: current.productCode, cut: formatNumber(cut), rejected: formatNumber(rejected) };
                     toast(() =>
                       rejected > 0
                         ? tNow('{code}: {cut} cut, {rejected} rejected', vars)
@@ -447,34 +417,32 @@ export const CuttingView = () => {
                     reloadAll();
                   }}
                 />
-                {balances && (
-                  <ReceiveAtCuttingDrawer
-                    key={`receive-${drawer.key}`}
-                    open={drawer.kind === 'receive'}
-                    productCode={current[0].product.productCode}
-                    fabrics={fabrics}
-                    balances={balances}
-                    receipts={receipts.data?.receipts ?? []}
-                    onClose={close}
-                    onSaved={(lines) => {
-                      close();
-                      const vars = { code: current[0].product.productCode, n: lines };
-                      toast(() =>
-                        lines === 1 ? tNow('{code}: {n} fabric received in Cutting', vars) : tNow('{code}: {n} fabrics received in Cutting', vars),
-                      );
-                      reloadAll();
-                    }}
-                  />
-                )}
+                <ReceiveAtCuttingDrawer
+                  key={`receive-${drawer.key}`}
+                  open={drawer.kind === 'receive'}
+                  productCode={current.productCode}
+                  fabrics={fabrics}
+                  balances={balances}
+                  receipts={current.receipts}
+                  onClose={close}
+                  onSaved={(lines) => {
+                    close();
+                    const vars = { code: current.productCode, n: lines };
+                    toast(() =>
+                      lines === 1 ? tNow('{code}: {n} fabric received in Cutting', vars) : tNow('{code}: {n} fabrics received in Cutting', vars),
+                    );
+                    reloadAll();
+                  }}
+                />
                 <SendPiecesDrawer
                   key={`send-${drawer.key}`}
                   open={drawer.kind === 'send'}
-                  productCode={current[0].product.productCode}
-                  items={readyItems}
+                  productCode={current.productCode}
+                  lines={toSend}
                   onClose={close}
                   onSaved={(sets) => {
                     close();
-                    const vars = { code: current[0].product.productCode, n: formatNumber(sets) };
+                    const vars = { code: current.productCode, n: formatNumber(sets) };
                     toast(() => tNow('{code}: {n} sets sent to Stitching', vars));
                     reloadAll();
                   }}

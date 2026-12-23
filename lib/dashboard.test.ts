@@ -59,9 +59,10 @@ describe('buildAttention', () => {
   it('leads each item with its number', () => {
     const items = buildAttention(
       overview({
-        byStage: [stage('CUTTING', { inDepartment: 103 }), stage('STITCHING', { doneNotSent: 28 })],
+        byStage: [stage('CUTTING', { inDepartment: 103 }), stage('STITCHING', { doneNotSent: 28, waitingOrInProgress: 123 })],
+        // 123 not finished, 20 of them with a tailor: 103 have no tailor yet.
+        tailors: [{ employeeId: 1, employeeName: 'Ramesh', assigned: 30, completed: 10, rejected: 0, open: 20 }],
         products: [product({ productCode: 'DEMO-103', cut: 75 }), product({ productCode: 'LC1612', cut: 28 })],
-        bySize: [{ size: null, inStitching: 103, inJobWork: 0, inFinishing: 0, packed: 0 }],
         jobWorkWorkers: [{ employeeId: null, employeeName: '', assigned: 61, completed: 50, rejected: 0, open: 11 }],
       }),
       tEn,

@@ -9,7 +9,6 @@ import { ProductImage } from '@/components/ui/product-image';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useApiData } from '@/hooks/use-api-data';
 import { useAuthStore } from '@/lib/auth-store';
-import { useSizesStore } from '@/lib/sizes-store';
 import { api, errorMessage } from '@/lib/api';
 import { ITEMS, PARTS, STAGES } from '@/lib/constants';
 import { bundleAvailable, bundleReceived, bundleRejected, bundleSent, bundleUnit } from '@/lib/fabric';
@@ -45,8 +44,8 @@ interface Draft extends ComponentsValue {
 const draftOf = (d: ProductDetail): Draft => ({
   // An older backend sends no components: fall back to the items that have parts to cut.
   items: productItems(d.product) ?? ITEMS.filter((i) => d.cuttingParts.some((p) => p.item === i && p.required)),
-  topHasLining: Boolean(d.product.topHasLining),
-  bottomHasLining: Boolean(d.product.bottomHasLining),
+  hasTopLining: Boolean(d.product.hasTopLining),
+  hasBottomLining: Boolean(d.product.hasBottomLining),
   hasKali: Boolean(d.product.hasKali),
   kaliPerTop: d.product.hasKali && d.product.kaliPerTop ? String(d.product.kaliPerTop) : '',
   sizes: d.product.sizes ?? [],
@@ -61,8 +60,8 @@ const changesBetween = (saved: Draft, draft: Draft): ProductChanges => {
   if (has(saved, 'Top') !== has(draft, 'Top')) c.hasTop = has(draft, 'Top');
   if (has(saved, 'Bottom') !== has(draft, 'Bottom')) c.hasBottom = has(draft, 'Bottom');
   if (has(saved, 'Dupatta') !== has(draft, 'Dupatta')) c.hasDupatta = has(draft, 'Dupatta');
-  if (saved.topHasLining !== draft.topHasLining) c.topHasLining = draft.topHasLining;
-  if (saved.bottomHasLining !== draft.bottomHasLining) c.bottomHasLining = draft.bottomHasLining;
+  if (saved.hasTopLining !== draft.hasTopLining) c.hasTopLining = draft.hasTopLining;
+  if (saved.hasBottomLining !== draft.hasBottomLining) c.hasBottomLining = draft.hasBottomLining;
   if (saved.hasKali !== draft.hasKali) c.hasKali = draft.hasKali;
   // kaliPerTop goes with Kali switched on (new, or a new number).
   if (draft.hasKali && (saved.hasKali !== draft.hasKali || saved.kaliPerTop !== draft.kaliPerTop) && draft.kaliPerTop)
@@ -71,7 +70,7 @@ const changesBetween = (saved: Draft, draft: Draft): ProductChanges => {
   return c;
 };
 
-/** One product: photo, components and sizes (editable), fabric bundles and every department's numbers. */
+/** One product: photo, components and sizes (editable), raw material with its log, and (Admin) every department's numbers. */
 export const ProductDetailsDrawer = ({
   open,
   productCode,
@@ -117,7 +116,6 @@ export const ProductDetailsDrawer = ({
   const addSize = async (name: string) => {
     await api.createSize(name);
     await sizesData.reload();
-    void useSizesStore.getState().load(true);
   };
 
   /** Anything recorded for an item (fabric, cutting or pieces in a department) means it can't be removed. */
@@ -215,7 +213,7 @@ export const ProductDetailsDrawer = ({
 
   const stagesWithRows = STAGES.filter((s) => s.code !== 'CUTTING').map((s) => ({ ...s, rows: data?.stages.filter((r) => r.stage === s.code) ?? [] }));
   const cutParts = (data?.cuttingParts ?? []).filter((p) => p.required || p.cut + p.rejected > 0);
-  const cutSets = data?.stages.filter((r) => r.stage === 'CUTTING' && !r.size) ?? [];
+  const cutSets = data?.stages.filter((r) => r.stage === 'CUTTING' && r.processed + r.transferred > 0) ?? [];
 
   return (
     <Drawer
@@ -350,7 +348,7 @@ export const ProductDetailsDrawer = ({
                 <dd className="text-ink">
                   {(draft?.items ?? [])
                     .map((i) =>
-                      (i === 'Top' && draft?.topHasLining) || (i === 'Bottom' && draft?.bottomHasLining)
+                      (i === 'Top' && draft?.hasTopLining) || (i === 'Bottom' && draft?.hasBottomLining)
                         ? t('{item} (with lining)', { item: t(i) })
                         : t(i),
                     )
@@ -403,7 +401,7 @@ export const ProductDetailsDrawer = ({
             )}
           </section>
 
-          {isAdmin && productCode && data && (
+          {canEdit && productCode && (
             <RawMaterialDeliveries
               productCode={productCode}
               bundles={data.rawMaterials}
@@ -415,6 +413,8 @@ export const ProductDetailsDrawer = ({
 
           {productCode && <CuttingTransfers productCode={productCode} headingId="details-transfers-title" canEdit={canEdit} onChanged={() => void reload()} />}
 
+          {/* The other departments' numbers: Admin only. */}
+          {isAdmin && (
           <section aria-labelledby="stage-CUTTING">
             <h3 id="stage-CUTTING" className="flex items-center gap-2 text-heading text-ink">
               {t('Cutting')}
@@ -453,13 +453,14 @@ export const ProductDetailsDrawer = ({
             {cutSets.length > 0 && (
               <p className="mt-2 text-caption text-ink-muted">
                 {cutSets
-                  .map((r) => t('{item}: {n} complete sets, {sent} sent', { item: t(r.item), n: formatNumber(r.processed), sent: formatNumber(r.transferred) }))
+                  .map((r) => t('{item}: {n} complete sets, {sent} sent', { item: `${t(r.item)} ${r.size ?? ''}`.trim(), n: formatNumber(r.processed), sent: formatNumber(r.transferred) }))
                   .join(' · ')}
               </p>
             )}
           </section>
+          )}
 
-          {stagesWithRows.map((stage) => (
+          {isAdmin && stagesWithRows.map((stage) => (
             <section key={stage.code} aria-labelledby={`stage-${stage.code}`}>
               <h3 id={`stage-${stage.code}`} className="flex items-center gap-2 text-heading text-ink">
                 {t(stage.name)}
@@ -480,9 +481,9 @@ export const ProductDetailsDrawer = ({
                     {stage.rows.map((r) => (
                       <TR key={`${r.item}-${r.size ?? 'none'}`}>
                         <TD className="whitespace-nowrap text-label">
-                          {t(r.item)} {r.size ?? <span className="font-normal text-ink-muted">{t('no size yet')}</span>}
+                          {t(r.item)} {r.size}
                         </TD>
-                        <TD className="tabular text-right">{formatNumber(r.received - (r.sizedOut ?? 0))}</TD>
+                        <TD className="tabular text-right">{formatNumber(r.received)}</TD>
                         <TD className="tabular text-right">{formatNumber(r.processed)}</TD>
                         <TD className={`tabular text-right ${r.rejected > 0 ? 'text-danger' : ''}`}>{formatNumber(r.rejected)}</TD>
                         <TD className="tabular text-right">

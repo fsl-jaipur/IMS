@@ -5,13 +5,13 @@ import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, describedBy } from '@/components/ui/field';
 import { api, errorMessage } from '@/lib/api';
-import { checkCorrection } from '@/lib/corrections';
+import { checkCorrection, correctionBody } from '@/lib/corrections';
 import type { Msg } from '@/lib/cutting';
 import { useT } from '@/lib/i18n';
 import { tm } from './msg';
 
 export interface EditTarget {
-  /** PATCH path, from correctionPath(). */
+  /** PUT path, from correctionPath(). */
   path: string;
   /** Already translated: what is being corrected, e.g. "Received · Top M". */
   summary: string;
@@ -26,8 +26,10 @@ export interface EditTarget {
   reason?: string | null;
   /** Outsource: the company name can be changed too. */
   companyName?: string | null;
-  /** Entries recorded together with this one that get the same correction (Bottom lining with its Bottom). */
-  alsoPaths?: string[];
+  /** Assignment: its worker, sent along unchanged (null = no named worker). */
+  employeeId?: number | null;
+  /** Pieces given to a worker or company cannot be set to 0. */
+  noZero?: boolean;
 }
 
 interface EditEntryDrawerProps {
@@ -37,7 +39,7 @@ interface EditEntryDrawerProps {
   onSaved: () => void;
 }
 
-/** Correct one recorded entry: enter the new value (not the difference). 0 cancels the entry. */
+/** Correct one recorded entry: enter the new value (not the difference). 0 cancels the entry, where that is allowed. */
 export const EditEntryDrawer = ({ open, target, onClose, onSaved }: EditEntryDrawerProps) => {
   const t = useT();
   const [value, setValue] = useState(target ? String(target.current) : '');
@@ -50,35 +52,41 @@ export const EditEntryDrawer = ({ open, target, onClose, onSaved }: EditEntryDra
   if (!target) return null;
   const hasReason = target.reason !== undefined;
   const hasCompany = target.companyName !== undefined;
-  const cancels = value.trim() !== '' && Number(value) === 0;
+  const cancels = !target.noZero && value.trim() !== '' && Number(value) === 0;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
-    const check = checkCorrection(value, !!target.decimals);
+    const check = checkCorrection(value, !!target.decimals, target.noZero);
     const e: typeof errors = {};
     if (check.error) e.value = check.error;
     if (hasReason && reason.trim().length > 500) e.reason = { key: 'Keep the reason under 500 characters' };
-    if (hasCompany && !cancels && company.trim().length < 2) e.company = { key: 'Enter the company name' };
+    if (hasCompany && company.trim().length < 2) e.company = { key: 'Enter the company name' };
     if (hasCompany && company.trim().length > 150) e.company = { key: 'Keep the company name under 150 characters' };
     setErrors(e);
     if (Object.keys(e).length) {
       document.getElementById(e.value ? 'edit-value' : e.company ? 'edit-company' : 'edit-reason')?.focus();
       return;
     }
-    // Send only what changed.
-    const body: Record<string, unknown> = {};
-    if (check.value !== target.current) body[target.valueKey] = check.value;
-    if (hasReason && reason.trim() !== (target.reason ?? '') && reason.trim()) body.reason = reason.trim();
-    if (hasCompany && company.trim() !== (target.companyName ?? '') && company.trim()) body.companyName = company.trim();
-    if (Object.keys(body).length === 0) {
+    const changed =
+      check.value !== target.current ||
+      (hasReason && reason.trim() !== '' && reason.trim() !== (target.reason ?? '')) ||
+      (hasCompany && company.trim() !== (target.companyName ?? ''));
+    if (!changed) {
       onClose();
       return;
     }
+    const body = correctionBody({
+      valueKey: target.valueKey,
+      value: check.value!,
+      ...(hasReason ? { reason } : {}),
+      ...(hasCompany ? { companyName: company } : {}),
+      ...(target.employeeId !== undefined ? { employeeId: target.employeeId } : {}),
+    });
     setSaving(true);
     setFormError(null);
     try {
-      for (const path of [target.path, ...(target.alsoPaths ?? [])]) await api.correctEntry(path, body);
+      await api.correctEntry(target.path, body);
       onSaved();
     } catch (err) {
       setFormError(err);
@@ -108,7 +116,9 @@ export const EditEntryDrawer = ({ open, target, onClose, onSaved }: EditEntryDra
           id="edit-value"
           label={t(target.label)}
           required
-          help={t('Enter the correct total for this entry, not the difference. Was {n}. 0 cancels the entry.', { n: target.current })}
+          help={target.noZero
+              ? t('Enter the correct total for this entry, not the difference. Was {n}.', { n: target.current })
+              : t('Enter the correct total for this entry, not the difference. Was {n}. 0 cancels the entry.', { n: target.current })}
           error={tm(t, errors.value)}
         >
           <Input

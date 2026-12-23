@@ -18,6 +18,7 @@ import { PRODUCT_EDIT_ROLES } from '@/lib/constants';
 import { FABRIC_STATUSES, rawMaterialRows, type FabricStatus } from '@/lib/fabric';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
+import { RawMaterialLogDrawer } from './raw-material-log-drawer';
 import { RawMaterialTable } from './raw-material-table';
 import { ReceiveFabricDrawer } from './receive-fabric-drawer';
 import { SendToCuttingDrawer } from './send-to-cutting-drawer';
@@ -38,6 +39,7 @@ export const RawMaterialView = () => {
   const [filter, setFilter] = useState<Filter>('All');
   const [receive, setReceive] = useState<{ open: boolean; code: string; key: number }>({ open: false, code: '', key: 0 });
   const [sending, setSending] = useState<{ open: boolean; code: string; key: number }>({ open: false, code: '', key: 0 });
+  const [log, setLog] = useState<{ open: boolean; code: string; key: number }>({ open: false, code: '', key: 0 });
   const [highlightCode, flash] = useHighlight();
 
   const rows = useMemo(() => (data ? rawMaterialRows(data) : []), [data]);
@@ -163,6 +165,7 @@ export const RawMaterialView = () => {
                 highlightCode={highlightCode}
                 onReceive={openReceive}
                 onSendToCutting={openSend}
+                onShowLog={(code) => setLog((d) => ({ open: true, code, key: d.key + 1 }))}
               />
             ) : rows.length === 0 ? (
               <EmptyState
@@ -211,6 +214,16 @@ export const RawMaterialView = () => {
           rows={rows}
           onClose={closeReceive}
           onSaved={handleSaved}
+        />
+      )}
+
+      {canReceive && log.code && (
+        <RawMaterialLogDrawer
+          key={`log-${log.key}`}
+          open={log.open}
+          productCode={log.code}
+          onClose={() => setLog((d) => ({ ...d, open: false }))}
+          onChanged={() => void reload()}
         />
       )}
 

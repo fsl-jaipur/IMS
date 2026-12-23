@@ -7,9 +7,9 @@ export type Item = 'Top' | 'Bottom' | 'Dupatta';
  * it never becomes pieces of its own after Cutting.
  */
 export type Fabric = Item | 'Top Lining' | 'Bottom Lining';
-/** A size from the Sizes list (M, L, XL, XXL and any the Admin adds). Pieces have no size until Stitching gives them to a tailor. */
+/** A size from the Sizes list (M, L, XL, XXL and any the Admin adds). Top and Bottom are cut per size; a Dupatta never has one. */
 export type Size = string;
-/** Parts recorded in Cutting (no size). Lining parts count only when the style has lining. */
+/** Parts recorded in Cutting (per size, Dupatta without). Lining parts count only when the style has lining. */
 /** Kali: small Top panels cut in single pieces; `kaliPerTop` of them make one Kali set (one per Top set). */
 export type Part = 'Front' | 'Back' | 'Sleeves' | 'Kali' | 'Top lining' | 'Bottom' | 'Bottom lining' | 'Dupatta';
 export type StageCode = 'CUTTING' | 'STITCHING' | 'JOB_WORK' | 'FINISHING';
@@ -45,8 +45,8 @@ export interface ProductSummary {
   productCode: string;
   imageUrl: string | null;
   receivedAt: string;
-  topHasLining?: boolean;
-  bottomHasLining?: boolean;
+  hasTopLining?: boolean;
+  hasBottomLining?: boolean;
   /** The Top has Kali panels; `kaliPerTop` pieces make one Top's Kali set. */
   hasKali?: boolean;
   kaliPerTop?: number | null;
@@ -91,7 +91,7 @@ export interface Bundle {
   receivedAt: string;
 }
 
-/** One bundle in POST /products/:productCode/raw-materials */
+/** One bundle in POST /raw-material/:productCode/receive */
 export interface ReceiveBundle {
   item: Fabric;
   unit: Unit;
@@ -101,13 +101,13 @@ export interface ReceiveBundle {
   bundleNumber?: string;
 }
 
-/** One line of POST /products/:productCode/send-to-cutting, in the bundle's unit. */
+/** One line of POST /raw-material/:productCode/send-to-cutting, in the bundle's unit. */
 export interface CuttingTransferEntry {
   item: Fabric;
   quantity: number;
 }
 
-/** A row of GET /products/:productCode/cutting-transfers */
+/** A row of GET /raw-material/:productCode/send-to-cutting */
 export interface CuttingTransfer {
   id: number;
   productCode: string;
@@ -120,10 +120,8 @@ export interface CuttingTransfer {
   editedBy: string | null;
 }
 
-/** Numbers for one product + department + item + size (size null = no size yet: Cutting, Stitching before a tailor) */
-export interface StageRow {
-  stage: StageCode;
-  stageName: string;
+/** Numbers for one item + size in one department (size null = Dupatta): a row of `summary` in GET /:department/:productCode */
+export interface DeptRow {
   item: Item;
   size: Size | null;
   received: number;
@@ -131,31 +129,56 @@ export interface StageRow {
   processed: number;
   rejected: number;
   transferred: number;
-  /** Stitching, no-size row: pieces moved into a size when given to a tailor. */
-  sizedOut?: number;
   inDepartment: number;
   notYetDone: number;
   doneNotSent: number;
   packedReady: number;
-  /** Fabric used by this entry (Cutting only). */
-  materialUsedMeters?: number | null;
+  /** Old entries only: pieces that arrived without a size and were then given out in one. */
+  sizedOut?: number;
 }
 
-/** One part line of POST /production/:productCode/cutting */
+/** A row of `stages` in GET /products/:productCode (Products page) */
+export interface StageRow extends DeptRow {
+  stage: StageCode;
+  stageName: string;
+}
+
+/** Pieces the previous department sent: a row of `incoming` in GET /:department/:productCode */
+export interface Incoming {
+  item: Item;
+  size: Size | null;
+  sent: number;
+  received: number;
+  notYetReceived: number;
+}
+
+/** GET /stitching | /job-work | /finishing /:productCode */
+export interface DepartmentDetail {
+  productCode: string;
+  product: Pick<ProductInfo, 'imageUrl' | 'items' | 'sizes' | 'hasKali' | 'kaliPerTop'>;
+  summary: DeptRow[];
+  incoming: Incoming[];
+  /** Stitching and Job Work (Finishing has none). */
+  assignments: Assignment[];
+}
+
+/** One line of POST /cutting/:productCode/parts: one part in one size. */
 export interface CuttingPartEntry {
   part: Part;
+  /** Left out for a Dupatta. */
+  size?: Size;
   cutQty: number;
   rejectedQty: number;
   reason?: string;
 }
 
-/** Body of POST /production/:productCode/cutting */
+/** Body of POST /cutting/:productCode/parts */
 export interface CuttingRequest {
   parts: CuttingPartEntry[];
   fabric: { item: Fabric; meters: number }[];
 }
 
-/** Parts cut for one product (GET /products/:productCode → cuttingParts) */
+/** Parts cut for one product, all sizes together (`parts` in GET /cutting/:productCode, `cuttingParts` in GET /products/:productCode) */
 export interface CuttingPart {
   /** The backend may leave it out on the Kali row: the client fills in Top (see normalizeCuttingParts). */
   item: Item;
@@ -173,14 +196,14 @@ export interface CuttingPart {
   leftoverPieces?: number;
 }
 
-/** One line of POST /production/:productCode/:stage/transfer (and receive / complete). No size in Cutting and Stitching receive. */
+/** One line of POST /:stage/:productCode/handover (and receive / complete). No size for a Dupatta. */
 export interface QtyEntry {
   item: Item;
   size?: Size | null;
   qty: number;
 }
 
-/** One line of POST /production/:productCode/:stage/reject */
+/** One line of POST /:stage/:productCode/reject */
 export interface RejectEntry extends QtyEntry {
   reason: string;
 }
@@ -196,13 +219,14 @@ export interface Employee {
   isActive: boolean;
 }
 
-/** GET /production/:productCode/:stage/assignments (Stitching and Job Work) */
+/** A row of `assignments` in GET /stitching | /job-work /:productCode */
 export interface Assignment {
   assignmentId: number;
   productCode: string;
   stage: StageCode;
   item: Item;
-  size: Size;
+  /** null for a Dupatta. */
+  size: Size | null;
   employeeId: number | null;
   employeeName: string | null;
   employeeCode: string | null;
@@ -223,7 +247,7 @@ export interface Assignment {
 
 export type WorkType = 'IN_HOUSE' | 'OUTSOURCE';
 
-/** One row of GET /production/:productCode/history */
+/** One row of GET /:department/:productCode/history */
 export interface HistoryEntry {
   id: number;
   action: string;
@@ -251,8 +275,8 @@ export interface ProductInfo {
   productCode: string;
   imageUrl: string | null;
   receivedAt: string;
-  topHasLining: boolean;
-  bottomHasLining: boolean;
+  hasTopLining: boolean;
+  hasBottomLining: boolean;
   hasKali?: boolean;
   kaliPerTop?: number | null;
   items?: Item[];
@@ -269,8 +293,8 @@ export interface ProductChanges {
   hasTop?: boolean;
   hasBottom?: boolean;
   hasDupatta?: boolean;
-  topHasLining?: boolean;
-  bottomHasLining?: boolean;
+  hasTopLining?: boolean;
+  hasBottomLining?: boolean;
   /** Needs Top; refused once the Top is cut. */
   hasKali?: boolean;
   /** 1–100, required when hasKali. */
@@ -369,11 +393,11 @@ export interface Overview {
   generatedAt: string;
   productCode: string | null;
   totals: { totalCut: number; inProduction: number; totalRejected: number; packedReady: number };
-  /** Parts cut and rejected (Cutting has no sizes). */
+  /** Parts cut and rejected, all sizes together. */
   cutByPart: { item: Item; part: Part; isLining: boolean; cut: number; rejected: number; stylesNeedingIt: number }[];
   /** Complete sets per item in Cutting. */
   cutSets: { item: Item; sets: number; sent: number; ready: number }[];
-  /** Pieces in production per size (size null = in Stitching, not given to a tailor yet). */
+  /** Pieces in production per size (size null = Dupatta, which has no size). */
   bySize: { size: Size | null; inStitching: number; inJobWork: number; inFinishing: number; packed: number }[];
   byStage: StageTotals[];
   tailors: WorkerTotals[];
@@ -398,14 +422,14 @@ export interface Alert {
 
 /* ---------------- Cutting receives raw material ---------------- */
 
-/** One line of POST /products/:productCode/cutting/receive, in the bundle's unit (unit optional). */
+/** One line of POST /cutting/:productCode/fabric/receive, in the bundle's unit (unit optional). */
 export interface CuttingReceiveEntry {
   item: Fabric;
   quantity: number;
   unit?: Unit;
 }
 
-/** Per fabric in GET /products/:productCode/cutting/receive */
+/** Per fabric in GET /cutting/:productCode */
 export interface CuttingFabricBalance {
   item: Fabric;
   unit: Unit;
@@ -416,7 +440,7 @@ export interface CuttingFabricBalance {
   notYetReceived: number;
 }
 
-/** One receipt in GET /products/:productCode/cutting/receive */
+/** One receipt in GET /cutting/:productCode */
 export interface CuttingReceipt {
   id: number;
   item: Fabric;
@@ -437,7 +461,7 @@ export interface RawMaterialFabric {
   unit: Unit;
 }
 
-/** A row of GET /products/raw-materials */
+/** A row of GET /raw-material/products */
 export interface RawMaterialRow {
   productCode: string;
   imageUrl: string | null;
@@ -446,23 +470,4 @@ export interface RawMaterialRow {
   dupatta: RawMaterialFabric;
   /** Based on the product's own Top, Bottom and Dupatta. */
   status: RawMaterialStatus;
-}
-
-/* ---------------- Kali ---------------- */
-
-/** Kali sets in one department after Cutting (no separate Kali pieces there). */
-export interface KaliStage {
-  stage: StageCode;
-  setsReceived: number;
-  setsInDepartment: number;
-  setsDone: number;
-  setsSent: number;
-  /** Finishing. */
-  setsPacked?: number;
-}
-
-/** `kali` in GET /production/:productCode (null without Kali). */
-export interface KaliSummary {
-  cutting: { piecesCut: number; setsCut: number; leftoverPieces: number; setsSentToStitching: number };
-  byStage: KaliStage[];
 }

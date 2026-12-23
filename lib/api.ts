@@ -1,22 +1,24 @@
 import { useAuthStore } from './auth-store';
 import { API_URL } from './constants';
+import { readCutting } from './cutting';
+import type { DeptConfig } from './departments';
+import { readFinishingSets } from './finishing';
 import { serverMessage, translate, type Lang } from './i18n';
 import { currentLang } from './i18n/current-lang';
+import { productFabrics } from './products';
 import type {
   Assignment,
   AuthUser,
   Bundle,
-  CuttingFabricBalance,
   CuttingPart,
-  CuttingReceipt,
   CuttingReceiveEntry,
   CuttingRequest,
   CuttingTransfer,
   CuttingTransferEntry,
+  DepartmentDetail,
   Employee,
   EmployeeType,
   HistoryEntry,
-  KaliSummary,
   Item,
   Overview,
   ProductDetail,
@@ -146,6 +148,18 @@ const enc = encodeURIComponent;
 /** The backend's largest page for GET /products. */
 const PRODUCTS_PAGE_SIZE = 100;
 
+type DeptPath = DeptConfig['path'];
+/** Every department keeps its own history. */
+const HISTORY_PATHS = ['raw-material', 'cutting', 'stitching', 'job-work', 'finishing'];
+
+const departmentHistory = async (stagePath: string, productCode: string, limit: number): Promise<HistoryEntry[]> => {
+  const r = await get<{ history?: HistoryEntry[] } | HistoryEntry[]>(`/${stagePath}/${enc(productCode)}/history?limit=${limit}`);
+  const rows = Array.isArray(r) ? r : r.history;
+  // Say so instead of showing an empty log.
+  if (!Array.isArray(rows)) throw new ApiError(0, 'The server sent a history this app cannot read.');
+  return rows.map((h) => ({ ...h, id: Number(h.id) }));
+};
+
 /** Filters of GET /dashboard/rejections. Dates are yyyy-mm-dd and include the whole day. */
 export interface RejectionFilters {
   productCode?: string | null;
@@ -191,7 +205,7 @@ export const api = {
     productCode: string,
     image: File,
     items: Item[],
-    lining: { topHasLining: boolean; bottomHasLining: boolean },
+    lining: { hasTopLining: boolean; hasBottomLining: boolean },
     sizes: Size[],
     kali: { hasKali: boolean; kaliPerTop?: number } = { hasKali: false },
   ) => {
@@ -202,8 +216,8 @@ export const api = {
     form.append('hasTop', String(items.includes('Top')));
     form.append('hasBottom', String(items.includes('Bottom')));
     form.append('hasDupatta', String(items.includes('Dupatta')));
-    form.append('topHasLining', String(lining.topHasLining));
-    form.append('bottomHasLining', String(lining.bottomHasLining));
+    form.append('hasTopLining', String(lining.hasTopLining));
+    form.append('hasBottomLining', String(lining.hasBottomLining));
     form.append('hasKali', String(kali.hasKali));
     if (kali.hasKali && kali.kaliPerTop) form.append('kaliPerTop', String(kali.kaliPerTop));
     form.append('sizes', JSON.stringify(sizes));
@@ -228,29 +242,37 @@ export const api = {
   },
 
   /* raw material (fabric bundles) */
-  listRawMaterials: (productCode: string) =>
-    get<{ productCode: string; rawMaterials: Bundle[] }>(`/products/${enc(productCode)}/raw-materials`),
+  /** The product's bundles, and the fabrics it takes (those are on its product row: this route sends only the bundles). */
+  rawMaterial: async (productCode: string) => {
+    const [r, list] = await Promise.all([
+      get<{ rawMaterials: Bundle[] }>(`/raw-material/${enc(productCode)}`),
+      api.listProducts(productCode),
+    ]);
+    const product = list.products.find((p) => p.productCode === productCode);
+    if (!product) throw new ApiError(404, 'Product not found.');
+    return { fabrics: productFabrics(product), rawMaterials: r.rawMaterials };
+  },
   /**
    * Receive up to three bundles in one request, each in pieces or meters. A bundle already received is
    * added to, and keeps the unit of its first delivery.
    * `requestKey` makes a retried save (double click, flaky network) count only once.
    */
   receiveRawMaterials: (productCode: string, bundles: ReceiveBundle[], requestKey: string) =>
-    post<{ productCode: string; rawMaterials: Bundle[] }>(
-      `/products/${enc(productCode)}/raw-materials`,
+    post<unknown>(
+      `/raw-material/${enc(productCode)}/receive`,
       { bundles },
       { 'Idempotency-Key': requestKey },
     ),
   /** Give raw material to Cutting: one line per component, in the bundle's unit, up to what is available. */
   sendToCutting: (productCode: string, transfers: CuttingTransferEntry[], requestKey: string) =>
-    post<unknown>(`/products/${enc(productCode)}/send-to-cutting`, { transfers }, { 'Idempotency-Key': requestKey }),
+    post<unknown>(`/raw-material/${enc(productCode)}/send-to-cutting`, { transfers }, { 'Idempotency-Key': requestKey }),
   /**
    * Raw material per product (Top, Bottom, Dupatta and a status). The backend pages it;
    * every page is fetched so the screen can filter and count.
    */
   rawMaterialOverview: async (search?: string) => {
     const query = (page: number) =>
-      `/products/raw-materials?page=${page}&pageSize=${PRODUCTS_PAGE_SIZE}${search ? `&search=${enc(search)}` : ''}`;
+      `/raw-material/products?page=${page}&pageSize=${PRODUCTS_PAGE_SIZE}${search ? `&search=${enc(search)}` : ''}`;
     type Page = { total?: number; products?: RawMaterialRow[]; rows?: RawMaterialRow[]; items?: RawMaterialRow[] };
     const rowsOf = (p: Page) => p.products ?? p.rows ?? p.items ?? [];
     const first = await get<Page>(query(1));
@@ -259,76 +281,85 @@ export const api = {
     const rest = await Promise.all(Array.from({ length: pages - 1 }, (_, i) => get<Page>(query(i + 2))));
     return [first, ...rest].flatMap(rowsOf).map(normalizeRawRow);
   },
-  /** Fabric Cutting has accepted: per fabric sent / received / not yet received, and every receipt. */
-  cuttingReceipts: async (productCode: string) => {
-    const r = await get<{ fabric?: CuttingFabricBalance[]; receipts?: CuttingReceipt[] }>(
-      `/products/${enc(productCode)}/cutting/receive`,
-    );
-    return {
-      fabric: (r.fabric ?? []).map((f) => ({
-        ...f,
-        sent: Number(f.sent) || 0,
-        received: Number(f.received) || 0,
-        notYetReceived: Number(f.notYetReceived) || 0,
-      })),
-      receipts: (r.receipts ?? []).map((x) => ({ ...x, id: Number(x.id), quantity: Number(x.quantity) || 0 })),
-    };
-  },
   /** Cutting accepts fabric the store sent (Cutting manager / Admin). Refused above what was sent. */
   receiveAtCutting: (productCode: string, entries: CuttingReceiveEntry[], requestKey: string) =>
-    post<unknown>(`/products/${enc(productCode)}/cutting/receive`, { entries }, { 'Idempotency-Key': requestKey }),
+    post<unknown>(`/cutting/${enc(productCode)}/fabric/receive`, { entries }, { 'Idempotency-Key': requestKey }),
   /** Everything sent to Cutting for a product, newest first. */
   listCuttingTransfers: async (productCode: string) => {
-    const r = await get<{ transfers: CuttingTransfer[] }>(`/products/${enc(productCode)}/cutting-transfers`);
+    const r = await get<{ transfers: CuttingTransfer[] }>(`/raw-material/${enc(productCode)}/send-to-cutting`);
     return r.transfers.map((x) => ({ ...x, id: Number(x.id), quantity: Number(x.quantity) }));
   },
 
   /* departments */
-  /** Parts cut (and rejected, with a reason) with no size, and the fabric used per bundle. */
+  /** Cutting: parts per size, complete sets, and the fabric received. An answer in another shape is an error, never zeros. */
+  cutting: async (productCode: string) => {
+    const detail = readCutting(await get<unknown>(`/cutting/${enc(productCode)}`));
+    if (!detail) throw new ApiError(0, 'The server sent cutting numbers this app cannot read.');
+    return detail;
+  },
+  /** Stitching, Job Work or Finishing: its own numbers, what is on its way to it, and its workers' assignments. */
+  department: async (stagePath: DeptPath, productCode: string): Promise<DepartmentDetail> => {
+    const r = await get<Omit<DepartmentDetail, 'assignments'> & { assignments?: Assignment[] }>(`/${stagePath}/${enc(productCode)}`);
+    return {
+      ...r,
+      assignments: (r.assignments ?? []).map((a) => ({
+        ...a,
+        assignmentId: Number(a.assignmentId),
+        employeeId: a.employeeId == null ? null : Number(a.employeeId),
+        workType: a.workType ?? ('IN_HOUSE' as const),
+      })),
+    };
+  },
+  /** Parts cut (and rejected, with a reason) per size, and the fabric used per bundle. */
   recordCutting: (productCode: string, body: CuttingRequest, requestKey: string) =>
-    post<unknown>(`/production/${enc(productCode)}/cutting`, { ...body }, { 'Idempotency-Key': requestKey }),
+    post<unknown>(`/cutting/${enc(productCode)}/parts`, { ...body }, { 'Idempotency-Key': requestKey }),
   /** Send finished pieces to the next department (stage path: cutting | stitching | job-work). */
   transferPieces: (productCode: string, stagePath: string, entries: QtyEntry[], requestKey: string) =>
-    post<unknown>(`/production/${enc(productCode)}/${stagePath}/transfer`, { entries }, { 'Idempotency-Key': requestKey }),
+    post<unknown>(`/${stagePath}/${enc(productCode)}/handover`, { entries }, { 'Idempotency-Key': requestKey }),
   /** Receive pieces the previous department sent (stitching | job-work | finishing). */
   receivePieces: (productCode: string, stagePath: string, entries: QtyEntry[], requestKey: string) =>
-    post<unknown>(`/production/${enc(productCode)}/${stagePath}/receive`, { entries }, { 'Idempotency-Key': requestKey }),
+    post<unknown>(`/${stagePath}/${enc(productCode)}/receive`, { entries }, { 'Idempotency-Key': requestKey }),
   /** Reject pieces that are not with a worker, each line with a reason. */
   rejectPieces: (productCode: string, stagePath: string, entries: RejectEntry[], requestKey: string) =>
-    post<unknown>(`/production/${enc(productCode)}/${stagePath}/reject`, { entries }, { 'Idempotency-Key': requestKey }),
+    post<unknown>(`/${stagePath}/${enc(productCode)}/reject`, { entries }, { 'Idempotency-Key': requestKey }),
   /** Finishing: mark pieces finished and packed. */
   completePieces: (productCode: string, entries: QtyEntry[], requestKey: string) =>
-    post<unknown>(`/production/${enc(productCode)}/finishing/complete`, { entries }, { 'Idempotency-Key': requestKey }),
-  listAssignments: async (productCode: string, stagePath: string) => {
-    const r = await get<{ assignments: Assignment[] }>(`/production/${enc(productCode)}/${stagePath}/assignments`);
-    return r.assignments.map((a) => ({
-      ...a,
-      assignmentId: Number(a.assignmentId),
-      employeeId: a.employeeId == null ? null : Number(a.employeeId),
-      workType: a.workType ?? ('IN_HOUSE' as const),
-    }));
+    post<unknown>(`/finishing/${enc(productCode)}/complete`, { entries }, { 'Idempotency-Key': requestKey }),
+  /** Finishing: sets that can be formed and are formed per size, and bundles. */
+  finishingSets: async (productCode: string) => {
+    const sets = readFinishingSets(await get<unknown>(`/finishing/${enc(productCode)}/sets`));
+    if (!sets) throw new ApiError(0, 'The server sent set numbers this app cannot read.');
+    return sets;
   },
+  /** Finishing: form sets (1 Top + 1 Bottom of a size + 1 Dupatta). */
+  formSets: (productCode: string, entries: { size: Size; quantity: number }[], requestKey: string) =>
+    post<unknown>(`/finishing/${enc(productCode)}/sets`, { entries }, { 'Idempotency-Key': requestKey }),
+  /** Finishing: pack bundles (1 set of every size). */
+  packBundles: (productCode: string, count: number, requestKey: string) =>
+    post<unknown>(`/finishing/${enc(productCode)}/bundles`, { count }, { 'Idempotency-Key': requestKey }),
   /** Give pieces to a worker (Stitching needs a tailor; Job Work may leave the worker empty). */
   assignPieces: (
     productCode: string,
     stagePath: string,
-    body: { item: string; size: string; employeeId?: number; qty: number },
+    body: { item: string; size?: string; employeeId?: number; qty: number },
     requestKey: string,
-  ) => post<unknown>(`/production/${enc(productCode)}/${stagePath}/assignments`, body, { 'Idempotency-Key': requestKey }),
+  ) => post<unknown>(`/${stagePath}/${enc(productCode)}/assignments`, body, { 'Idempotency-Key': requestKey }),
   /** Job Work, Outsource: pieces of one item and size sent to an outside company. */
-  outsourcePieces: (productCode: string, body: { item: string; size: string; companyName: string; qty: number }, requestKey: string) =>
-    post<unknown>(`/production/${enc(productCode)}/job-work/outsource`, body, { 'Idempotency-Key': requestKey }),
+  outsourcePieces: (productCode: string, body: { item: string; size?: string; companyName: string; qty: number }, requestKey: string) =>
+    post<unknown>(`/job-work/${enc(productCode)}/outsource`, body, { 'Idempotency-Key': requestKey }),
   /**
    * Correct a recorded entry (send the new value, not the difference; 0 cancels it).
    * `path` comes from correctionPath() in lib/corrections.ts.
    */
-  correctEntry: (path: string, body: Record<string, unknown>) => patch<unknown>(path, body),
-  /** Add finished and/or rejected pieces to a worker's assignment. */
-  updateAssignment: (
+  correctEntry: (path: string, body: Record<string, unknown>) => put<unknown>(path, body),
+  /** Add finished and/or rejected pieces to a worker's assignment (they are added to the totals, not replaced). */
+  recordWork: (
+    productCode: string,
+    stagePath: string,
     assignmentId: number,
     body: { completedQty: number; rejectedQty: number; reason?: string },
     requestKey: string,
-  ) => request<unknown>('PATCH', `/assignments/${assignmentId}`, body, { 'Idempotency-Key': requestKey }),
+  ) => post<unknown>(`/${stagePath}/${enc(productCode)}/assignments/${assignmentId}/progress`, body, { 'Idempotency-Key': requestKey }),
   listEmployees: async (type: EmployeeType) => {
     const r = await get<{ employees: Employee[] }>(`/employees?type=${type}`);
     return r.employees.map((e) => ({ ...e, employeeId: Number(e.employeeId), isActive: Boolean(e.isActive) }));
@@ -337,14 +368,15 @@ export const api = {
     const r = await post<{ employee: Employee }>('/employees', body);
     return { ...r.employee, employeeId: Number(r.employee.employeeId) };
   },
-  /** Kali sets per department (null when the product has no Kali). */
-  kali: async (productCode: string) => {
-    const r = await get<{ kali?: KaliSummary | null }>(`/production/${enc(productCode)}`);
-    return r.kali ?? null;
-  },
+  /** One department's own entries, newest first. Their ids are the ones correctEntry() needs. */
+  departmentHistory: (stagePath: string, productCode: string, limit = 200) => departmentHistory(stagePath, productCode, limit),
+  /** Everything recorded on a product (Reports, Admin only): every department's own history, newest first. */
   history: async (productCode: string, limit = 200) => {
-    const r = await get<{ history: HistoryEntry[] }>(`/production/${enc(productCode)}/history?limit=${limit}`);
-    return r.history.map((h) => ({ ...h, id: Number(h.id) }));
+    const all = await Promise.all(HISTORY_PATHS.map((path) => departmentHistory(path, productCode, limit)));
+    return all
+      .flat()
+      .sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id)
+      .slice(0, limit);
   },
 
   /* users (Managers screen) */
@@ -359,8 +391,7 @@ export const api = {
     body: Partial<{ fullName: string; phone: string; password: string; role: Role; isActive: boolean }>,
   ) => normalizeUser((await patch<{ user: User }>(`/users/${id}`, body)).user),
 
-  /* sizes (used from Stitching on) */
-  lookups: () => get<{ sizes: { id: number; name: string }[] }>('/lookups'),
+  /* sizes */
   listSizes: async () => {
     const r = await get<{ sizes: SizeRow[] }>('/sizes');
     return r.sizes.map(normalizeSize);

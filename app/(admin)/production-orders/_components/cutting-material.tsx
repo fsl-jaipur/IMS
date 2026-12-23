@@ -9,10 +9,10 @@ import { Field, Input, describedBy } from '@/components/ui/field';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { FABRICS, LINING_OF } from '@/lib/constants';
-import { bundleSent, bundleUnit, fabricKey, validateCuttingReceive, type SendErrors } from '@/lib/fabric';
+import { fabricKey, validateCuttingReceive, type SendErrors } from '@/lib/fabric';
 import { formatDateTime, formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
-import type { Bundle, CuttingFabricBalance, CuttingReceipt, Fabric } from '@/lib/types';
+import type { CuttingFabricBalance, CuttingReceipt, Fabric } from '@/lib/types';
 import { newRequestKey, tm } from './msg';
 
 export type Balances = Partial<Record<Fabric, CuttingFabricBalance>>;
@@ -24,34 +24,29 @@ export const balancesByFabric = (fabric: CuttingFabricBalance[]): Balances =>
 interface CuttingMaterialCardProps {
   /** Fabrics this product takes (lining included). */
   fabrics: Fabric[];
-  /** Bundles sent to Cutting, for the fallback when the backend has no receive step. */
-  bundles: Partial<Record<Fabric, Bundle>>;
-  /** Sent / received / not yet received per fabric; null while loading or when the backend has none. */
-  balances: Balances | null;
+  /** Sent / received / not yet received per fabric. */
+  balances: Balances;
 }
 
 /** What the Raw material department sent to Cutting, and how much of it Cutting has accepted. */
 /** The "Receive material" button is in the product header, with the other Cutting actions. */
-export const CuttingMaterialCard = ({ fabrics, bundles, balances }: CuttingMaterialCardProps) => {
+export const CuttingMaterialCard = ({ fabrics, balances }: CuttingMaterialCardProps) => {
   const t = useT();
-  const waiting = balances ? fabrics.filter((f) => (balances[f]?.notYetReceived ?? 0) > 0) : [];
+  const waiting = fabrics.filter((f) => (balances[f]?.notYetReceived ?? 0) > 0);
 
   return (
     <Card className="mb-6">
       <CardHeader
         title={t('Material with Cutting')}
         subtitle={
-          balances
-            ? waiting.length > 0
-              ? t('Sent by the Raw material department. Receive it when it reaches Cutting.')
-              : t('Sent by the Raw material department, per fabric')
-            : t('Sent by the Raw material department, per component')
+          waiting.length > 0
+            ? t('Sent by the Raw material department. Receive it when it reaches Cutting.')
+            : t('Sent by the Raw material department, per fabric')
         }
       />
       <ul className="grid gap-4 px-4 pb-5 pt-3 sm:grid-cols-3 sm:px-6 xl:grid-cols-5">
         {fabrics.map((f) => {
-          const bal = balances?.[f];
-          const b = bundles[f];
+          const bal = balances[f];
           return (
             <li key={f} className="min-w-0">
               <p className="text-label text-ink">{t(f)}</p>
@@ -59,21 +54,16 @@ export const CuttingMaterialCard = ({ fabrics, bundles, balances }: CuttingMater
               {bal && bal.sent > 0 ? (
                 <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-caption">
                   <dt className="text-ink-muted">{t('Sent')}</dt>
-                  <dd className="tabular text-ink">{formatQuantity(bal.sent, bal.unit)}</dd>
+                  <dd className="whitespace-nowrap tabular text-ink">{formatQuantity(bal.sent, bal.unit)}</dd>
                   <dt className="text-ink-muted">{t('Received')}</dt>
-                  <dd className="tabular text-ink">{formatQuantity(bal.received, bal.unit)}</dd>
+                  <dd className="whitespace-nowrap tabular text-ink">{formatQuantity(bal.received, bal.unit)}</dd>
                   {bal.notYetReceived > 0 && (
                     <>
                       <dt className="text-warning">{t('Not received yet')}</dt>
-                      <dd className="tabular font-semibold text-warning">{formatQuantity(bal.notYetReceived, bal.unit)}</dd>
+                      <dd className="whitespace-nowrap tabular font-semibold text-warning">{formatQuantity(bal.notYetReceived, bal.unit)}</dd>
                     </>
                   )}
                 </dl>
-              ) : !balances && b ? (
-                // No receive step on this backend: show what was sent.
-                <p className="tabular mt-0.5 text-body text-ink">
-                  {formatQuantity(b.sentToCutting === undefined ? b.receivedMeters : bundleSent(b), bundleUnit(b))}
-                </p>
               ) : (
                 <p className="mt-0.5 text-caption text-ink-muted">{t('Nothing sent yet')}</p>
               )}
