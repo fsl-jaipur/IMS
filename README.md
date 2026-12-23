@@ -86,11 +86,39 @@ How it works:
 
 - `lib/i18n/hi.ts` – Hindi for every UI string, keyed by the English text.
 - `lib/i18n/index.ts` – `useT()` in components (`t('Add product')`, `t('{n} open', { n })`), `tn()` for singular/plural.
+- Hindi wording: see [Hindi words](#hindi-words) below.
 - `lib/i18n/server-messages.ts` – Hindi for the backend's messages; unknown messages are shown as sent.
 - `lib/i18n/i18n.test.ts` – fails if any `t('…')` text in the code has no Hindi entry.
 
 To add a screen: write the English text inside `t('…')`, add the same text with its Hindi to `lib/i18n/hi.ts`,
 and run `npm test`.
+
+### Hindi words
+
+Write what people say in the factory, in Hindi letters. Do not use book Hindi. This holds for every new screen and message.
+
+| English | Use | Do not use |
+| --- | --- | --- |
+| Product | प्रोडक्ट | उत्पाद |
+| Production | प्रोडक्शन | उत्पादन |
+| Department | डिपार्टमेंट | विभाग |
+| Stitching | स्टिचिंग | सिलाई |
+| Raw material | रॉ मटेरियल | कच्चा माल |
+| Quantity | क्वांटिटी | मात्रा |
+| Cancel | कैंसिल करें | रद्द करें |
+| Assign | असाइन करें | सौंपें |
+| Receive / Received | रिसीव करें / रिसीव हुआ | प्राप्त, मिला |
+| Ready | रेडी | तैयार |
+| Type | टाइप | प्रकार |
+| History | हिस्ट्री | इतिहास |
+| User | यूज़र | उपयोगकर्ता |
+| Record | एंट्री करें | दर्ज करें |
+| Rejected | रिजेक्ट | अस्वीकृत |
+
+- Keep as they are: काम, नाम, कपड़ा, कारीगर, दर्ज़ी, कारण, बाकी, कुल, तारीख, कटिंग, फ़िनिशिंग, साइज़, पीस, सेट, बंडल, मैनेजर, रिपोर्ट.
+- तैयार is right for finished goods (तैयार और पैक), and मिला for "found" (नहीं मिला).
+- A word that is not in the table: use the one people say, then add it here.
+- `lib/i18n/i18n.test.ts` fails on the words to avoid, except मिला, तैयार and अस्वीकृत. When you add a word here, add it to `bookWords` there too.
 
 ## How it talks to the backend
 

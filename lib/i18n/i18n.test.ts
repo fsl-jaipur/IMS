@@ -138,6 +138,14 @@ describe('Hindi dictionary', () => {
     expect(Object.entries(HI).filter(([, hi]) => !/[\u0900-\u097F]/.test(hi)).map(([en]) => en)).toEqual([]);
   });
 
+  it('uses the words people say in the factory, not book Hindi', () => {
+    // प्रोडक्ट not उत्पाद, डिपार्टमेंट not विभाग, … (दर्ज़ी = tailor is fine, दर्ज = record is not).
+    const bookWords = /उत्पाद|विभाग|सिलाई|कच्च[ाे] माल|मात्रा|रद्द|सौंप|प्राप्त|प्रकार|इतिहास|उपयोगकर्ता|दर्ज(?!\u093c)/;
+    expect(Object.entries(HI).filter(([, hi]) => bookWords.test(hi)).map(([en]) => en)).toEqual([]);
+    const server = readFileSync(join(ROOT, 'lib', 'i18n', 'server-messages.ts'), 'utf8');
+    expect(server.split('\n').filter((line) => bookWords.test(line))).toEqual([]);
+  });
+
   it('fills placeholders and picks singular or plural', () => {
     expect(translate('en', '{n} pieces rejected', { n: 3 })).toBe('3 pieces rejected');
     expect(tn(hiT, 1, '{n} piece cut', '{n} pieces cut')).toBe('1 पीस कटा');
@@ -159,7 +167,7 @@ describe('Hindi dictionary', () => {
       },
       hiT,
     );
-    expect(a.title).toBe('2 पीस सिलाई ने अभी नहीं लिए');
+    expect(a.title).toBe('2 पीस स्टिचिंग ने अभी रिसीव नहीं किए');
     expect(a.detail).toBe('K-1 · टॉप M · कटिंग ने भेजा');
   });
 });
