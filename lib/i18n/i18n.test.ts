@@ -140,7 +140,7 @@ describe('Hindi dictionary', () => {
 
   it('uses the words people say in the factory, not book Hindi', () => {
     // प्रोडक्ट not उत्पाद, डिपार्टमेंट not विभाग, … (दर्ज़ी = tailor is fine, दर्ज = record is not).
-    const bookWords = /उत्पाद|विभाग|सिलाई|कच्च[ाे] माल|मात्रा|रद्द|सौंप|प्राप्त|प्रकार|इतिहास|उपयोगकर्ता|दर्ज(?!\u093c)/;
+    const bookWords = /उत्पाद|विभाग|सिलाई|कच्च[ाे] माल|मात्रा|रद्द|सौंप|प्राप्त|प्रकार|इतिहास|उपयोगकर्ता|सक्रिय|दर्ज(?!\u093c)/;
     expect(Object.entries(HI).filter(([, hi]) => bookWords.test(hi)).map(([en]) => en)).toEqual([]);
     const server = readFileSync(join(ROOT, 'lib', 'i18n', 'server-messages.ts'), 'utf8');
     expect(server.split('\n').filter((line) => bookWords.test(line))).toEqual([]);

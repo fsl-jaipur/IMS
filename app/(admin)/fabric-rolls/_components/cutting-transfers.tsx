@@ -20,7 +20,7 @@ interface CuttingTransfersProps {
   reloadKey?: number;
   /** Heading id, so the section can be labelled by it. */
   headingId: string;
-  /** Admin and Account manager: correct a send (new quantity; 0 cancels it). */
+  /** Admin: correct a send (new quantity; 0 cancels it). */
   canEdit?: boolean;
   /** Called after a correction, so the numbers around the list can reload. */
   onChanged?: () => void;

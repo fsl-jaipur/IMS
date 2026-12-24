@@ -401,7 +401,8 @@ export const ProductDetailsDrawer = ({
             )}
           </section>
 
-          {canEdit && productCode && (
+          {/* Who recorded what and when, with corrections: Admin only. */}
+          {isAdmin && productCode && (
             <RawMaterialDeliveries
               productCode={productCode}
               bundles={data.rawMaterials}
@@ -411,7 +412,7 @@ export const ProductDetailsDrawer = ({
             />
           )}
 
-          {productCode && <CuttingTransfers productCode={productCode} headingId="details-transfers-title" canEdit={canEdit} onChanged={() => void reload()} />}
+          {isAdmin && productCode && <CuttingTransfers productCode={productCode} headingId="details-transfers-title" canEdit={canEdit} onChanged={() => void reload()} />}
 
           {/* The other departments' numbers: Admin only. */}
           {isAdmin && (

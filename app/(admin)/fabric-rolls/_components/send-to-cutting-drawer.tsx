@@ -7,10 +7,12 @@ import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, describedBy } from '@/components/ui/field';
 import { useApiData } from '@/hooks/use-api-data';
 import { api, errorMessage } from '@/lib/api';
+import { useAuthStore } from '@/lib/auth-store';
 import { FABRICS } from '@/lib/constants';
 import { bundleAvailable, bundleSent, bundleUnit, fabricKey, validateSendToCutting, type Msg, type SendErrors } from '@/lib/fabric';
 import { formatQuantity } from '@/lib/format';
 import { useT } from '@/lib/i18n';
+import { canSeeHistory } from '@/lib/logic';
 import type { Fabric, Unit } from '@/lib/types';
 import { CuttingTransfers } from './cutting-transfers';
 import { newRequestKey } from './receive-fabric-drawer';
@@ -26,6 +28,7 @@ interface SendToCuttingDrawerProps {
 /** Give raw material from the store to the Cutting department: one quantity per component. */
 export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: SendToCuttingDrawerProps) => {
   const t = useT();
+  const showLog = canSeeHistory(useAuthStore((s) => s.user?.role));
   const { data, error, loading } = useApiData(() => api.rawMaterial(productCode), [productCode]);
   const [values, setValues] = useState<Partial<Record<Fabric, string>>>({});
   const [errors, setErrors] = useState<SendErrors>({});
@@ -159,7 +162,7 @@ export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: Sen
             )}
           </form>
 
-          <CuttingTransfers productCode={productCode} headingId="send-history-title" />
+          {showLog && <CuttingTransfers productCode={productCode} headingId="send-history-title" />}
         </div>
       )}
     </Drawer>

@@ -15,6 +15,7 @@ import { useLiveUpdates } from '@/hooks/use-live-updates';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { PRODUCT_EDIT_ROLES } from '@/lib/constants';
+import { canSeeHistory } from '@/lib/logic';
 import { FABRIC_STATUSES, rawMaterialRows, type FabricStatus } from '@/lib/fabric';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
@@ -31,6 +32,7 @@ export const RawMaterialView = () => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
   const canReceive = !!role && PRODUCT_EDIT_ROLES.includes(role);
+  const showLog = canSeeHistory(role);
 
   const { data, error, loading, reload } = useApiData(() => api.rawMaterialOverview(), []);
   const live = useLiveUpdates(useCallback(() => void reload(), [reload]));
@@ -165,7 +167,7 @@ export const RawMaterialView = () => {
                 highlightCode={highlightCode}
                 onReceive={openReceive}
                 onSendToCutting={openSend}
-                onShowLog={(code) => setLog((d) => ({ open: true, code, key: d.key + 1 }))}
+                onShowLog={showLog ? (code) => setLog((d) => ({ open: true, code, key: d.key + 1 })) : undefined}
               />
             ) : rows.length === 0 ? (
               <EmptyState
@@ -217,7 +219,7 @@ export const RawMaterialView = () => {
         />
       )}
 
-      {canReceive && log.code && (
+      {showLog && log.code && (
         <RawMaterialLogDrawer
           key={`log-${log.key}`}
           open={log.open}

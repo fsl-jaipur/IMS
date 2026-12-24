@@ -375,6 +375,41 @@ export interface Rejection {
   at: string;
 }
 
+/* Reports: GET /reports (the list) and GET /reports/{key}. The backend describes the columns. */
+export type ReportPeriod = 'week' | 'month' | 'year' | 'custom';
+export interface ReportInfo {
+  key: string;
+  title: string;
+  /** Shows the position now; the period changes only its "in the period" table. */
+  snapshot: boolean;
+  filters: string[];
+}
+export interface ReportColumn {
+  key: string;
+  label: string;
+  /** number, date, datetime, … ; missing = text. */
+  type?: string;
+}
+export interface ReportSection {
+  key: string;
+  title: string;
+  columns: ReportColumn[];
+  rows: Record<string, unknown>[];
+  /** Transactions: how many there are, when not all are sent. */
+  total?: number;
+  truncated?: boolean;
+}
+export interface ReportResult {
+  report: string;
+  title: string;
+  description?: string;
+  snapshot?: boolean;
+  period?: { type: string; from: string; to: string; label: string };
+  generatedAt?: string;
+  summary: { label: string; value: number | string | null; unit?: string }[];
+  sections: ReportSection[];
+}
+
 export interface InTransit {
   productCode: string;
   fromStage: string;

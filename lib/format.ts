@@ -35,6 +35,26 @@ export const formatShortDate = (iso: string): string =>
 export const formatDateTime = (iso: string): string =>
   new Date(iso).toLocaleString(dateLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 
+/**
+ * Report dates are Indian time written as an ISO string ("2026-12-05T15:42:00.000Z" means 15:42 in India),
+ * so the digits are shown as they are, whatever the time zone: "5 Dec 2026, 15:42".
+ */
+export const formatReportDate = (iso: string, withTime: boolean): string => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(iso);
+  if (!m) return iso;
+  const day = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString(dateLocale(), {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+  return withTime && m[4] ? `${day}, ${m[4]}:${m[5]}` : day;
+};
+
+/** "December 2026" for any day of the month. */
+export const formatMonth = (iso: string): string =>
+  parseIsoDate(iso).toLocaleDateString(dateLocale(), { month: 'long', year: 'numeric' });
+
 /** "14:05" in the chosen language. */
 export const formatTime = (iso: string): string =>
   new Date(iso).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit', hour12: false });

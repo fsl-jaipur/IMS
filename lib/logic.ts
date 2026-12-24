@@ -93,7 +93,10 @@ export const departmentsFor = (role: Role | undefined): Dept[] => {
 
 export const canSeeDashboard = (role: Role | undefined): boolean => !!role && DASHBOARD_ROLES.includes(role);
 
-/** Product history in Reports puts all departments together: Admin only. A department's own log is on its own screen. */
+/**
+ * Audit logs (who recorded what and when, with the corrections in them): Admin only, on every
+ * department screen and in a product's details. Managers record work but see no log.
+ */
 export const canSeeHistory = (role: Role | undefined): boolean => role === 'ADMIN';
 
 /** First screen after login: the dashboard for an Admin, a manager's own department, else Products. */

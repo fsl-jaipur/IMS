@@ -34,7 +34,8 @@ interface RawMaterialTableProps {
   highlightCode: string | null;
   onReceive: (productCode: string) => void;
   onSendToCutting: (productCode: string) => void;
-  onShowLog: (productCode: string) => void;
+  /** Admin only; left out for managers. */
+  onShowLog?: (productCode: string) => void;
 }
 
 /** One row per product: what was received of its Top, Bottom and Dupatta, in each bundle's unit. Lining fabric is in the drawers. */
@@ -73,7 +74,7 @@ export const RawMaterialTable = ({ rows, canReceive, highlightCode, onReceive, o
             ))}
             <TD>
               <div className="flex items-center justify-end gap-1">
-                {canReceive && hasReceived(r) && (
+                {onShowLog && hasReceived(r) && (
                   <Button size="sm" onClick={() => onShowLog(r.productCode)} aria-label={t('Raw material log of {code}', { code: r.productCode })}>
                     <History aria-hidden size={16} strokeWidth={1.8} />
                     {t('Log')}

@@ -4,6 +4,7 @@ import { readCutting } from './cutting';
 import type { DeptConfig } from './departments';
 import { readProductPage, type DepartmentLists, type ListPath } from './product-lists';
 import { readFinishingSets } from './finishing';
+import { fileNameOf, readReport } from './reports';
 import { serverMessage, translate, type Lang } from './i18n';
 import { currentLang } from './i18n/current-lang';
 import type {
@@ -32,7 +33,8 @@ import type {
   RawMaterialRow,
   ReceiveBundle,
   RejectEntry,
-  Rejection,
+  ReportInfo,
+  ReportResult,
   Role,
   Size,
   SizeRow,
@@ -107,7 +109,8 @@ const normalizeSize = (s: SizeRow): SizeRow => ({
   piecesInProduction: Number(s.piecesInProduction) || 0,
 });
 
-async function request<T>(method: string, path: string, body?: Body, extraHeaders?: Record<string, string>): Promise<T> {
+/** Sends the request and returns the answer, or throws the backend's message. */
+async function send(method: string, path: string, body?: Body, extraHeaders?: Record<string, string>): Promise<Response> {
   const loggedIn = Boolean(useAuthStore.getState().user);
   const headers: Record<string, string> = { ...extraHeaders };
   if (body && !(body instanceof FormData)) headers['Content-Type'] = 'application/json';
@@ -125,13 +128,18 @@ async function request<T>(method: string, path: string, body?: Body, extraHeader
     throw new ApiError(0, UNREACHABLE);
   }
 
-  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
     // Expired or invalid login: clear it, the app shell sends the user to /login.
     if (res.status === 401 && loggedIn) useAuthStore.getState().logout();
     throw new ApiError(res.status, data.error ?? `Request failed (${res.status}).`, data.details);
   }
-  return data as T;
+  return res;
+}
+
+async function request<T>(method: string, path: string, body?: Body, extraHeaders?: Record<string, string>): Promise<T> {
+  const res = await send(method, path, body, extraHeaders);
+  return (await res.json().catch(() => ({}))) as T;
 }
 
 const get = <T>(path: string) => request<T>('GET', path);
@@ -155,9 +163,6 @@ export interface OutsourceBody extends JobWorkExtras {
   companyName: string;
   qty: number;
 }
-/** Every department keeps its own history. */
-const HISTORY_PATHS = ['raw-material', 'cutting', 'stitching', 'job-work', 'finishing'];
-
 const departmentHistory = async (stagePath: string, productCode: string, limit: number): Promise<HistoryEntry[]> => {
   const r = await get<{ history?: HistoryEntry[] } | HistoryEntry[]>(`/${stagePath}/${enc(productCode)}/history?limit=${limit}`);
   const rows = Array.isArray(r) ? r : r.history;
@@ -165,13 +170,6 @@ const departmentHistory = async (stagePath: string, productCode: string, limit: 
   if (!Array.isArray(rows)) throw new ApiError(0, 'The server sent a history this app cannot read.');
   return rows.map((h) => ({ ...h, id: Number(h.id) }));
 };
-
-/** Filters of GET /dashboard/rejections. Dates are yyyy-mm-dd and include the whole day. */
-export interface RejectionFilters {
-  productCode?: string | null;
-  from?: string;
-  to?: string;
-}
 
 export const api = {
   /* auth */
@@ -406,14 +404,6 @@ export const api = {
   },
   /** One department's own entries, newest first. Their ids are the ones correctEntry() needs. */
   departmentHistory: (stagePath: string, productCode: string, limit = 200) => departmentHistory(stagePath, productCode, limit),
-  /** Everything recorded on a product (Reports, Admin only): every department's own history, newest first. */
-  history: async (productCode: string, limit = 200) => {
-    const all = await Promise.all(HISTORY_PATHS.map((path) => departmentHistory(path, productCode, limit)));
-    return all
-      .flat()
-      .sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id)
-      .slice(0, limit);
-  },
 
   /* users (Managers screen) */
   listUsers: async () => {
@@ -439,15 +429,26 @@ export const api = {
   /* dashboard */
   overview: (productCode?: string | null) =>
     get<Overview>(`/dashboard/overview${productCode ? `?productCode=${enc(productCode)}` : ''}`),
-  /** Every rejection with its reason (Admin and Account manager). The department is filtered on screen. */
-  rejections: async ({ productCode, from, to }: RejectionFilters = {}) => {
-    const params = new URLSearchParams();
-    if (productCode) params.set('productCode', productCode);
-    if (from) params.set('from', from);
-    if (to) params.set('to', to);
-    const qs = params.toString();
-    const r = await get<{ rejections: Rejection[] }>(`/dashboard/rejections${qs ? `?${qs}` : ''}`);
-    return r.rejections;
+
+  /* reports (Admin only) */
+  /** Report types and the filters each one takes. */
+  reportList: async (): Promise<ReportInfo[]> => {
+    const r = await get<{ reports?: ReportInfo[] }>('/reports');
+    if (!Array.isArray(r.reports)) throw new ApiError(0, 'The server sent a report this app cannot read.');
+    return r.reports.map((x) => ({ ...x, snapshot: Boolean(x.snapshot), filters: x.filters ?? [] }));
+  },
+  runReport: async (key: string, params: URLSearchParams): Promise<ReportResult> => {
+    const report = readReport(await get<unknown>(`/reports/${enc(key)}?${params.toString()}`));
+    if (!report) throw new ApiError(0, 'The server sent a report this app cannot read.');
+    return report;
+  },
+  /** The same report as an Excel or PDF file, made by the backend (up to 50,000 entries). */
+  reportFile: async (key: string, params: URLSearchParams, format: 'xlsx' | 'pdf'): Promise<{ blob: Blob; name: string }> => {
+    const p = new URLSearchParams(params);
+    p.set('format', format);
+    const res = await send('GET', `/reports/${enc(key)}?${p.toString()}`);
+    const span = p.get('from') ? `${p.get('from')}_${p.get('to')}` : `${p.get('period')}_${p.get('date')}`;
+    return { blob: await res.blob(), name: fileNameOf(res.headers.get('Content-Disposition'), `${key}_${span}.${format}`) };
   },
 };
 

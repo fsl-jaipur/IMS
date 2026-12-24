@@ -17,6 +17,7 @@ import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
 import { giveSources, sourceKey, workDone } from '@/lib/job-work';
 import { ITEMS, LIVE_ROLES, STAGES, itemHasSize } from '@/lib/constants';
+import { canSeeHistory } from '@/lib/logic';
 import { correctionPath, historyCorrection } from '@/lib/corrections';
 import { finishingNote, piecesNote, type ListedProduct } from '@/lib/product-lists';
 import type { Msg } from '@/lib/cutting';
@@ -62,8 +63,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = role === 'ADMIN' || role === MANAGER[config.code];
-  // The log, with its corrections, is for whoever runs this department: its manager and Admin.
-  const showLog = canEdit;
+  const showLog = canSeeHistory(role);
   const W = WORDS[config.code];
   const name = STAGE_NAME(config.code);
   const prevName = STAGE_NAME(config.prev);

@@ -16,6 +16,7 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
 import { LIVE_ROLES, itemHasSize } from '@/lib/constants';
+import { canSeeHistory } from '@/lib/logic';
 import { correctionPath, historyCorrection } from '@/lib/corrections';
 import { fabricsAtCutting, partsFor, shortParts, type ItemCut } from '@/lib/cutting';
 import { formatDateTime, formatMeters, formatNumber, formatShortDate } from '@/lib/format';
@@ -111,8 +112,7 @@ export const CuttingView = () => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = role === 'ADMIN' || role === 'CUTTING_MANAGER';
-  // The log, with its corrections, is for whoever runs this department: its manager and Admin.
-  const showLog = canEdit;
+  const showLog = canSeeHistory(role);
 
   const products = useApiData(() => api.departmentProducts('cutting'), []);
   const [code, choose] = useSelectedProduct(products.data ?? undefined);

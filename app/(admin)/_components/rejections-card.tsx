@@ -86,7 +86,7 @@ export const RejectionsCard = ({ overview }: { overview: Overview }) => {
               </TBody>
             </Table>
             {recentRejections.length > LATEST && (
-              <Link href="/reports" className="block border-t border-border px-4 py-3 text-label text-fabric-700 hover:bg-surface-50 sm:px-6">
+              <Link href="/reports?report=rejections" className="block border-t border-border px-4 py-3 text-label text-fabric-700 hover:bg-surface-50 sm:px-6">
                 {t('See all {n} entries', { n: recentRejections.length })}
               </Link>
             )}
