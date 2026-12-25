@@ -74,7 +74,7 @@ export const FlowOverview = ({ overview }: { overview: Overview }) => {
             [t('Rejected'), cutting?.rejected ?? 0],
             [t('Sent on'), cutting?.sentOn ?? 0],
           ]}
-          footer={[t('On the way to stitching'), transitFrom('CUTTING')]}
+          footer={[t('On the way from here'), transitFrom('CUTTING')]}
         />
         <DeptFor code="STITCHING" index={2} o={o} footer={[t('On the way from here'), transitFrom('STITCHING')]}
           now={(s) => [
@@ -83,7 +83,7 @@ export const FlowOverview = ({ overview }: { overview: Overview }) => {
             [t('Done, not sent'), s?.doneNotSent ?? 0],
           ]}
         />
-        <DeptFor code="JOB_WORK" index={3} o={o} footer={[t('On the way to finishing'), transitFrom('JOB_WORK')]}
+        <DeptFor code="JOB_WORK" index={3} o={o} footer={[t('On the way from here'), transitFrom('JOB_WORK')]}
           now={(s) => [
             [t('In progress'), s?.waitingOrInProgress ?? 0],
             [t('Done, not sent'), s?.doneNotSent ?? 0],

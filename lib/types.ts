@@ -135,6 +135,10 @@ export interface DeptRow {
   packedReady: number;
   /** Old entries only: pieces that arrived without a size and were then given out in one. */
   sizedOut?: number;
+  /** Sent to another department without work here (part of `transferred`). Missing from an older backend. */
+  sentWithoutWork?: number;
+  /** Rejected pieces that were renewed (not part of `rejected` any more). */
+  renewed?: number;
 }
 
 /** A row of `stages` in GET /products/:productCode (Products page) */
@@ -150,6 +154,8 @@ export interface Incoming {
   sent: number;
   received: number;
   notYetReceived: number;
+  /** The department that sent them. Missing from an older backend (then it is the one before). */
+  fromStage?: string | null;
 }
 
 /** GET /stitching | /job-work | /finishing /:productCode */
@@ -160,6 +166,8 @@ export interface DepartmentDetail {
   incoming: Incoming[];
   /** Stitching and Job Work (Finishing has none). */
   assignments: Assignment[];
+  /** Departments the pieces may go to. null = an older backend: only the next one. */
+  canSendTo: StageCode[] | null;
 }
 
 /** One line of POST /cutting/:productCode/parts: one part in one size. */
@@ -283,6 +291,10 @@ export interface HistoryEntry {
   handoverId?: string | null;
   /** Job Work: Embroidery, Handwork, … */
   jobWorkTypeName?: string | null;
+  /** Sent on: where to. */
+  toStage?: string | null;
+  /** Renewed: which rejected piece ("R1042-1"). */
+  pieceNo?: string | null;
 }
 
 export interface ProductInfo {

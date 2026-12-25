@@ -8,7 +8,7 @@ import { Field, Input, Select, describedBy } from '@/components/ui/field';
 import { IconButton } from '@/components/ui/icon-button';
 import { api, errorMessage } from '@/lib/api';
 import { lineKey, type LineKey } from '@/lib/cutting';
-import { validateRejectLines, type DeptConfig, type RejectErrors, type RejectLine } from '@/lib/departments';
+import { validateRejectLines, type RejectErrors, type RejectLine } from '@/lib/departments';
 import { formatNumber } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import type { Item, Size } from '@/lib/types';
@@ -16,7 +16,8 @@ import { newRequestKey, tm } from './msg';
 
 interface RejectPiecesDrawerProps {
   open: boolean;
-  config: DeptConfig;
+  /** cutting (pieces that came back) | stitching | job-work | finishing */
+  path: string;
   productCode: string;
   /** Lines with pieces that can be rejected (not with a worker / waiting), in screen order. size null = Dupatta. */
   lines: { item: Item; size: Size | null; max: number }[];
@@ -28,7 +29,7 @@ let nextId = 1;
 const newLine = (line: LineKey | '' = ''): RejectLine => ({ id: nextId++, line, qty: '', reason: '' });
 
 /** Reject pieces in a department, each line with a reason. */
-export const RejectPiecesDrawer = ({ open, config, productCode, lines: limits, onClose, onSaved }: RejectPiecesDrawerProps) => {
+export const RejectPiecesDrawer = ({ open, path, productCode, lines: limits, onClose, onSaved }: RejectPiecesDrawerProps) => {
   const t = useT();
   const [lines, setLines] = useState<RejectLine[]>(() => [newLine(limits.length === 1 ? lineKey(limits[0].item, limits[0].size) : '')]);
   const [errors, setErrors] = useState<RejectErrors>({});
@@ -67,7 +68,7 @@ export const RejectPiecesDrawer = ({ open, config, productCode, lines: limits, o
     setErrors({});
     setSaving(true);
     try {
-      await api.rejectPieces(productCode, config.path, result.entries, requestKey.current);
+      await api.rejectPieces(productCode, path, result.entries, requestKey.current);
       onSaved(result.entries.reduce((s, e) => s + e.qty, 0));
     } catch (e) {
       setFormError(e);
@@ -81,9 +82,11 @@ export const RejectPiecesDrawer = ({ open, config, productCode, lines: limits, o
       onClose={saving ? () => undefined : onClose}
       title={t('Reject pieces · {code}', { code: productCode })}
       description={
-        config.usesWorkers
-          ? t('For pieces not given to a worker. Pieces a worker spoiled are rejected on their assignment.')
-          : t('For pieces waiting in Finishing. Each line needs a reason.')
+        path === 'cutting'
+          ? t('For pieces that came back to Cutting. Each line needs a reason.')
+          : path === 'finishing'
+            ? t('For pieces waiting in Finishing. Each line needs a reason.')
+            : t('For pieces not given to a worker. Pieces a worker spoiled are rejected on their assignment.')
       }
       footer={
         <>

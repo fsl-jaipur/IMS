@@ -30,7 +30,7 @@ export const buildAlerts = (
 
   for (const t of o.inTransit) {
     alerts.push({
-      id: `transit-${t.productCode}-${t.fromStage}-${t.item}-${t.size}`,
+      id: `transit-${t.productCode}-${t.fromStage}-${t.toStage}-${t.item}-${t.size}`,
       tone: 'warn',
       title: tn(tr, t.pieces, '{n} piece not received by {stage}', '{n} pieces not received by {stage}', {
         n: formatNumber(t.pieces),

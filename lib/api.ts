@@ -4,6 +4,8 @@ import { readCutting } from './cutting';
 import type { DeptConfig } from './departments';
 import { readProductPage, type DepartmentLists, type ListPath } from './product-lists';
 import { readFinishingSets } from './finishing';
+import { readSendTo } from './moves';
+import { readRejections, type RejectionEntry } from './renewals';
 import { fileNameOf, readReport } from './reports';
 import { serverMessage, translate, type Lang } from './i18n';
 import { currentLang } from './i18n/current-lang';
@@ -38,6 +40,7 @@ import type {
   Role,
   Size,
   SizeRow,
+  StageCode,
   User,
 } from './types';
 
@@ -152,10 +155,20 @@ const enc = encodeURIComponent;
 const PRODUCTS_PAGE_SIZE = 100;
 
 type DeptPath = DeptConfig['path'];
+const DEPARTMENT_CODE: Record<DeptPath, StageCode> = { stitching: 'STITCHING', 'job-work': 'JOB_WORK', finishing: 'FINISHING' };
 /** Job Work: the kind of work, and the finished assignment the pieces come from (more work on the same pieces). */
 export interface JobWorkExtras {
   jobWorkTypeId?: number;
   fromAssignmentId?: number;
+  /** Renewed pieces chosen for this work. Left out: new pieces go first, then the oldest renewed ones. */
+  rejectedPieceIds?: number[];
+}
+/** Where pieces go. Left out on an older backend: to the next department. */
+export interface MoveTo {
+  toDepartment?: StageCode;
+  /** false = nobody worked on them here. */
+  workDone?: boolean;
+  reason?: string;
 }
 export interface OutsourceBody extends JobWorkExtras {
   item: string;
@@ -315,9 +328,11 @@ export const api = {
   },
   /** Stitching, Job Work or Finishing: its own numbers, what is on its way to it, and its workers' assignments. */
   department: async (stagePath: DeptPath, productCode: string): Promise<DepartmentDetail> => {
-    const r = await get<Omit<DepartmentDetail, 'assignments'> & { assignments?: Assignment[] }>(`/${stagePath}/${enc(productCode)}`);
+    const r = await get<Omit<DepartmentDetail, 'assignments' | 'canSendTo'> & { assignments?: Assignment[]; canSendTo?: unknown }>(`/${stagePath}/${enc(productCode)}`);
     return {
       ...r,
+      incoming: r.incoming ?? [],
+      canSendTo: readSendTo(r.canSendTo, DEPARTMENT_CODE[stagePath]),
       assignments: (r.assignments ?? []).map((a) => ({
         ...a,
         assignmentId: Number(a.assignmentId),
@@ -330,15 +345,32 @@ export const api = {
   /** Parts cut (and rejected, with a reason) per size, and the fabric used per bundle. */
   recordCutting: (productCode: string, body: CuttingRequest, requestKey: string) =>
     post<unknown>(`/cutting/${enc(productCode)}/parts`, { ...body }, { 'Idempotency-Key': requestKey }),
-  /** Send finished pieces to the next department (stage path: cutting | stitching | job-work). */
-  transferPieces: (productCode: string, stagePath: string, entries: QtyEntry[], requestKey: string) =>
-    post<unknown>(`/${stagePath}/${enc(productCode)}/handover`, { entries }, { 'Idempotency-Key': requestKey }),
-  /** Receive pieces the previous department sent (stitching | job-work | finishing). */
-  receivePieces: (productCode: string, stagePath: string, entries: QtyEntry[], requestKey: string) =>
-    post<unknown>(`/${stagePath}/${enc(productCode)}/receive`, { entries }, { 'Idempotency-Key': requestKey }),
+  /** Send pieces on: to the next department, or to the one in `to`. */
+  transferPieces: (productCode: string, stagePath: string, entries: QtyEntry[], requestKey: string, to: MoveTo = {}) =>
+    post<unknown>(`/${stagePath}/${enc(productCode)}/handover`, { ...to, entries }, { 'Idempotency-Key': requestKey }),
+  /** Receive pieces another department sent. `from` when the backend says who sent them. */
+  receivePieces: (productCode: string, stagePath: string, entries: QtyEntry[], requestKey: string, from: StageCode | null = null) =>
+    post<unknown>(`/${stagePath}/${enc(productCode)}/receive`, { ...(from ? { fromDepartment: from } : {}), entries }, { 'Idempotency-Key': requestKey }),
   /** Reject pieces that are not with a worker, each line with a reason. */
   rejectPieces: (productCode: string, stagePath: string, entries: RejectEntry[], requestKey: string) =>
     post<unknown>(`/${stagePath}/${enc(productCode)}/reject`, { entries }, { 'Idempotency-Key': requestKey }),
+  /** Every rejected piece of a department. null when the backend cannot renew pieces yet. */
+  rejections: async (stagePath: string, productCode: string): Promise<RejectionEntry[] | null> => {
+    try {
+      const list = readRejections(await get<unknown>(`/${stagePath}/${enc(productCode)}/rejections`));
+      if (!list) throw new ApiError(0, 'The server sent rejected pieces this app cannot read.');
+      return list;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  /** These rejected pieces are good again; work goes on in the same department. */
+  renewPieces: (productCode: string, stagePath: string, body: { pieceIds: number[]; note?: string }, requestKey: string) =>
+    post<unknown>(`/${stagePath}/${enc(productCode)}/rejections/renew`, body, { 'Idempotency-Key': requestKey }),
+  /** Undo a renew, as long as nobody used the piece. */
+  cancelRenew: (productCode: string, stagePath: string, pieceIds: number[], requestKey: string) =>
+    post<unknown>(`/${stagePath}/${enc(productCode)}/rejections/renew/cancel`, { pieceIds }, { 'Idempotency-Key': requestKey }),
   /** Finishing: mark pieces finished and packed. */
   completePieces: (productCode: string, entries: QtyEntry[], requestKey: string) =>
     post<unknown>(`/finishing/${enc(productCode)}/complete`, { entries }, { 'Idempotency-Key': requestKey }),

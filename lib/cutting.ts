@@ -1,6 +1,7 @@
 import { FABRICS, ITEMS, LINING_OF, PARTS, itemHasSize } from './constants';
 import { fabricKey } from './fabric';
-import type { CuttingFabricBalance, CuttingPart, CuttingReceipt, CuttingRequest, Fabric, Item, Part, QtyEntry, Size } from './types';
+import { readSendTo } from './moves';
+import type { CuttingFabricBalance, CuttingPart, CuttingReceipt, CuttingRequest, Fabric, Incoming, Item, Part, QtyEntry, Size, StageCode } from './types';
 
 /**
  * Rules for the Cutting screen. They mirror the backend (usp_RecordCutting, usp_RefreshCutSets,
@@ -96,6 +97,12 @@ export interface CuttingDetail {
   /** What the store sent, and what Cutting has received of it. */
   fabric: CuttingFabricBalance[];
   receipts: CuttingReceipt[];
+  /** Departments the pieces may go to. null = an older backend: only Stitching. */
+  canSendTo: StageCode[] | null;
+  /** Pieces other departments sent back to Cutting, not received yet. */
+  incoming: Incoming[];
+  /** Pieces that came back and wait here. They count per piece, not as cut parts. */
+  returned: { item: Item; size: Size | null; max: number }[];
 }
 
 type Obj = Record<string, unknown>;
@@ -163,6 +170,11 @@ export const readCutting = (raw: unknown): CuttingDetail | null => {
     fullSets: { complete: Number(full.complete), ready: Number(full.readyToSend), sent: Number(full.sentToStitching) },
     rejected: items.reduce((t, i) => t + i.rejected, 0),
     fabric: ((fabric.fabric ?? []) as CuttingFabricBalance[]).map((f) => ({ ...f, sent: n(f.sent), received: n(f.received), notYetReceived: n(f.notYetReceived) })),
+    canSendTo: readSendTo(raw.canSendTo, 'CUTTING'),
+    incoming: Array.isArray(raw.incoming) ? (raw.incoming as Incoming[]) : [],
+    returned: (Array.isArray(raw.returned) ? (raw.returned as Obj[]) : [])
+      .map((r) => ({ item: r.item as Item, size: (r.size as Size | null) ?? null, max: n(r.waiting) }))
+      .filter((r) => r.max > 0),
     receipts: ((fabric.receipts ?? []) as CuttingReceipt[]).map((x) => ({ ...x, id: Number(x.id), quantity: n(x.quantity) })),
   };
 };

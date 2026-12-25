@@ -22,6 +22,8 @@ import { correctionPath, historyCorrection } from '@/lib/corrections';
 import { finishingNote, piecesNote, type ListedProduct } from '@/lib/product-lists';
 import type { Msg } from '@/lib/cutting';
 import { deptSummary, fullSetsIn, kaliSets, rejectable, type DeptConfig } from '@/lib/departments';
+import { movable, sendersOf, stageCodeOf } from '@/lib/moves';
+import { renewedFor } from '@/lib/renewals';
 import { formatDateTime, formatNumber, formatShortDate } from '@/lib/format';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
@@ -29,6 +31,9 @@ import type { Assignment, HistoryEntry, JobWorkType, Role, StageCode } from '@/l
 import { AssignDrawer } from './assign-drawer';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { FinishingSetsCard } from './finishing-sets';
+import { MoveDrawer } from './move-drawer';
+import { ReceiveDrawer } from './receive-drawer';
+import { RejectedPiecesCard } from './rejected-pieces';
 import { tm } from './msg';
 import { ProductList, useSelectedProduct } from './product-list';
 import { QtyLinesDrawer } from './qty-lines-drawer';
@@ -55,9 +60,11 @@ const ACTION = {
   COMPLETE: { label: 'Finished', tone: 'ok' },
   REJECT: { label: 'Rejected', tone: 'bad' },
   TRANSFER: { label: 'Sent on', tone: 'ok' },
+  RENEW: { label: 'Renewed', tone: 'ok' },
+  RENEW_CANCEL: { label: 'Renew cancelled', tone: 'muted' },
 } as const;
 
-type DrawerKind = 'receive' | 'assign' | 'reject' | 'send' | 'complete' | 'work' | null;
+type DrawerKind = 'receive' | 'assign' | 'reject' | 'send' | 'move' | 'complete' | 'work' | null;
 
 export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   const t = useT();
@@ -86,12 +93,15 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
   // Finishing only: sets formed from the finished pieces, and bundles.
   const finishing = config.code === 'FINISHING';
   const sets = useApiData(() => (code && finishing ? api.finishingSets(code) : Promise.resolve(null)), [code, finishing]);
+  // Rejected pieces one by one; null while the backend cannot renew them.
+  const rejections = useApiData(() => (code ? api.rejections(config.path, code) : Promise.resolve(null)), [code, config.path]);
   const reloadAll = useCallback(() => {
+    void rejections.reload();
     void detail.reload();
     void products.reload();
     void log.reload();
     void sets.reload();
-  }, [detail, products, log, sets]);
+  }, [detail, products, log, sets, rejections]);
   const live = useLiveUpdates(reloadAll, !!role && LIVE_ROLES.includes(role));
 
   const jobTypes = useApiData<JobWorkType[] | null>(() => (config.code === 'JOB_WORK' ? api.jobWorkTypes() : Promise.resolve(null)), [config.code]);
@@ -168,6 +178,14 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
       ? { value: formatNumber(sets), unit: t('sets'), note: pieces > 0 ? `${tn(t, pieces, '{n} piece', '{n} pieces', { n: formatNumber(pieces) })} · ${note}` : note }
       : { value: formatNumber(pieces), unit: t('pcs'), note };
   const toReceive = lines.filter((l) => l.toReceive > 0);
+  const senders = sendersOf(current?.incoming ?? []);
+  /** Who sent what is waiting to be received. */
+  const senderNames = (senders.length > 0 ? senders.map((s) => (s.from ? STAGE_NAME(s.from) : prevName)) : [prevName]).map((x) => t(x)).join(', ');
+  // Any department, as soon as the backend says which ones. Until then only the next one.
+  const targets = current?.canSendTo ?? null;
+  const finishedHere = movable(config, lines, true);
+  const untouched = movable(config, lines, false);
+  const renewedByLine = Object.fromEntries(lines.map((l) => [l.key, renewedFor(rejections.data ?? [], l.item, l.size)]).filter(([, v]) => v.length > 0));
   // Job Work: kinds of work, and finished pieces that go for more work. Both switch on when the backend has them.
   const moreWork = config.code === 'JOB_WORK' && jobTypes.data !== null;
   const toAssign = giveSources(lines, current?.assignments ?? [], moreWork);
@@ -262,12 +280,20 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       <XCircle aria-hidden size={16} strokeWidth={1.8} />
                       {t('Reject pieces')}
                     </Button>
+                    {targets && targets.length > 0 && (
+                      <Button onClick={() => open('move')} disabled={finishedHere.length + untouched.length === 0}>
+                        <Send aria-hidden size={16} strokeWidth={1.8} />
+                        {t('Send pieces')}
+                      </Button>
+                    )}
                     {config.usesWorkers ? (
                       <>
-                        <Button onClick={() => open('send')} disabled={toSend.length === 0}>
-                          <Send aria-hidden size={16} strokeWidth={1.8} />
-                          {t('Send to {dept}', { dept: t(nextName!) })}
-                        </Button>
+                        {!targets && (
+                          <Button onClick={() => open('send')} disabled={toSend.length === 0}>
+                            <Send aria-hidden size={16} strokeWidth={1.8} />
+                            {t('Send to {dept}', { dept: t(nextName!) })}
+                          </Button>
+                        )}
                         <Button variant="primary" onClick={() => open('assign')} disabled={toAssign.length === 0 || (config.code === 'JOB_WORK' && jobTypes.loading && !jobTypes.data)}>
                           <UserRoundPlus aria-hidden size={16} strokeWidth={1.8} />
                           {t(W.assign)}
@@ -312,11 +338,11 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                     ? tn(t, setsToReceive, '{n} full set ({p} pieces) sent by {dept} is waiting to be received.', '{n} full sets ({p} pieces) sent by {dept} are waiting to be received.', {
                         n: formatNumber(setsToReceive),
                         p: formatNumber(T.toReceive),
-                        dept: t(prevName),
+                        dept: senderNames,
                       })
                     : tn(t, T.toReceive, '{n} piece sent by {dept} is waiting to be received.', '{n} pieces sent by {dept} are waiting to be received.', {
                         n: formatNumber(T.toReceive),
-                        dept: t(prevName),
+                        dept: senderNames,
                       })}
                 </p>
                 {canEdit && (
@@ -332,7 +358,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
               aria-label={t('{dept} totals', { dept: t(name) })}
               className={cn('mb-6 grid grid-cols-2 gap-4', config.usesWorkers ? 'sm:grid-cols-3 xl:grid-cols-5' : 'xl:grid-cols-4')}
             >
-              <StatCard tone="fabric" label={t('To receive')} {...inSets(setsToReceive, T.toReceive, t('Sent by {dept}', { dept: t(prevName) }))} />
+              <StatCard tone="fabric" label={t('To receive')} {...inSets(setsToReceive, T.toReceive, t('Sent by {dept}', { dept: senderNames }))} />
               {config.usesWorkers ? (
                 <>
                   <StatCard tone="warn" label={t('Not assigned')} value={formatNumber(T.notAssigned)} unit={t('pcs')} note={t('Received, not given out')} />
@@ -340,7 +366,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                   <StatCard
                     tone="ok"
                     label={t('Ready to send')}
-                    {...inSets(setsReady, T.ready, t('{n} sent to {dept}', { n: formatNumber(T.sent), dept: t(nextName!) }))}
+                    {...inSets(setsReady, T.ready, targets ? t('{n} sent on', { n: formatNumber(T.sent) }) : t('{n} sent to {dept}', { n: formatNumber(T.sent), dept: t(nextName!) }))}
                   />
                 </>
               ) : (
@@ -550,7 +576,10 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                                     {num(l.done, 'font-semibold text-ink')}
                                   </>
                                 )}
-                                {num(l.rejected, l.rejected > 0 ? 'text-danger' : undefined)}
+                                <TD className={cn('tabular text-right', l.rejected > 0 && 'text-danger')}>
+                                  {formatNumber(l.rejected)}
+                                  {l.renewed > 0 && <span className="block whitespace-nowrap text-caption font-normal text-ink-muted">{t('{n} renewed', { n: formatNumber(l.renewed) })}</span>}
+                                </TD>
                                 {config.usesWorkers && (
                                   <>
                                     {num(l.sent)}
@@ -568,6 +597,16 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
               )}
             </Card>
 
+            <RejectedPiecesCard
+              key={`rejected-${current.productCode}`}
+              productCode={current.productCode}
+              path={config.path}
+              entries={rejections.data ?? null}
+              error={rejections.error && !rejections.data ? rejections.error : null}
+              canEdit={canEdit}
+              onSaved={saved}
+            />
+
             {/* Log */}
             {showLog && (
             <Card>
@@ -581,8 +620,8 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                   {history.map((h) => {
                     const a = ACTION[h.action as keyof typeof ACTION];
                     const label =
-                      h.action === 'TRANSFER' && nextName
-                        ? t('Sent to {dept}', { dept: t(nextName) })
+                      h.action === 'TRANSFER' && (stageCodeOf(h.toStage) || nextName)
+                        ? t('Sent to {dept}', { dept: t(stageCodeOf(h.toStage) ? STAGE_NAME(stageCodeOf(h.toStage)!) : nextName!) })
                         : h.action === 'COMPLETE' && !config.usesWorkers
                           ? t('Packed')
                           : t(a?.label ?? h.action);
@@ -596,6 +635,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                             {h.qty != null && (
                               <span className="tabular">· {tn(t, h.qty, '{n} piece', '{n} pieces', { n: formatNumber(h.qty) })}</span>
                             )}
+                            {h.pieceNo && <span className="tabular">· {h.pieceNo}</span>}
                             {h.jobWorkTypeName && <span className="text-ink-muted">· {h.jobWorkTypeName}</span>}
                             {(h.companyName ?? h.worker) && <span className="text-ink-muted">· {h.companyName ?? h.worker}</span>}
                           </p>
@@ -638,33 +678,35 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                     reloadAll();
                   }}
                 />
-                <QtyLinesDrawer
+                <ReceiveDrawer
                   key={`receive-${drawer.key}`}
                   open={drawer.kind === 'receive'}
-                  formId="receive-pieces-form"
-                  idPrefix="recv"
-                  title="Receive pieces · {code}"
-                  titleVars={{ code: current.productCode }}
-                  description="Count the pieces that arrived from {dept} and enter them here."
-                  descriptionVars={{ dept: t(prevName) }}
-                  maxLabel="Sent, not received"
-                  inputLabel="Received now"
-                  inputAria="{item} {size}: pieces received"
-                  fillLabel="Receive all"
-                  totalLabel="{n} pieces waiting to be received"
-                  submitLabel="Receive {n} pieces"
-                  emptySubmitLabel="Receive pieces"
-                  overKey="Only {n} were sent and not received yet"
-                  emptyKey="Enter the pieces received"
-                  lines={toReceive.map((l) => ({ item: l.item, size: l.size, max: l.toReceive }))}
-                  submit={(entries, key) => api.receivePieces(current.productCode, config.path, entries, key)}
+                  productCode={current.productCode}
+                  path={config.path}
+                  senders={senders}
+                  usualSender={prevName}
+                  nameSender={current.canSendTo !== null}
                   onClose={close}
                   onSaved={(n) => saved('{code}: {n} pieces received', { n: formatNumber(n) })}
                 />
+                {targets && (
+                  <MoveDrawer
+                    key={`move-${drawer.key}`}
+                    open={drawer.kind === 'move'}
+                    productCode={current.productCode}
+                    path={config.path}
+                    targets={targets}
+                    suggested={config.next}
+                    finished={finishedHere}
+                    untouched={untouched}
+                    onClose={close}
+                    onSaved={(n, to) => saved('{code}: {n} pieces sent to {dept}', { n: formatNumber(n), dept: STAGE_NAME(to) })}
+                  />
+                )}
                 <RejectPiecesDrawer
                   key={`reject-${drawer.key}`}
                   open={drawer.kind === 'reject'}
-                  config={config}
+                  path={config.path}
                   productCode={current.productCode}
                   lines={rejectLines}
                   onClose={close}
@@ -678,6 +720,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       config={config}
                       productCode={current.productCode}
                       lines={toAssign}
+                      renewed={renewedByLine}
                       startWith={drawer.kind === 'assign' && drawer.assignment ? { key: sourceKey(drawer.assignment.assignmentId), outsource: drawer.assignment.workType === 'OUTSOURCE' } : null}
                       jobTypes={jobTypes.data}
                       jobTypesError={jobTypes.error}
@@ -702,6 +745,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                           : saved('{code}: {n} pieces finished', { n: formatNumber(done) })
                       }
                     />
+                    {!targets && (
                     <QtyLinesDrawer
                       key={`send-${drawer.key}`}
                       open={drawer.kind === 'send'}
@@ -725,6 +769,7 @@ export const DepartmentView = ({ config }: { config: DeptConfig }) => {
                       onClose={close}
                       onSaved={(n) => saved('{code}: {n} pieces sent to {dept}', { n: formatNumber(n), dept: nextName! })}
                     />
+                    )}
                   </>
                 ) : (
                   <QtyLinesDrawer

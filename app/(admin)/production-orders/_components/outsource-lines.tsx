@@ -13,6 +13,8 @@ import { tm } from './msg';
 interface OutsourceLinesProps {
   /** Everything that can be given out: new pieces, and finished ones for more work. */
   lines: GiveSource[];
+  /** Renewed pieces inside a line's new pieces, by line key. */
+  renewed?: Record<string, number>;
   /** Lines that already went to the company, with their pieces. */
   sent: SendFormValues;
   values: SendFormValues;
@@ -26,7 +28,7 @@ export const doneText = (t: T, source: GiveSource): string =>
   (source.done ?? []).map((d) => [d.type ?? t('Job work'), d.by && `(${d.by})`].filter(Boolean).join(' ')).join(' → ');
 
 /** Pieces per item and size for one company: some of them, or all with one button. */
-export const OutsourceLines = ({ lines, sent, values, errors, disabled, onChange }: OutsourceLinesProps) => {
+export const OutsourceLines = ({ lines, renewed = {}, sent, values, errors, disabled, onChange }: OutsourceLinesProps) => {
   const t = useT();
   // Finished pieces are kept apart, so choosing all new pieces never sends finished ones for more work by accident.
   const groups = [
@@ -71,6 +73,7 @@ export const OutsourceLines = ({ lines, sent, values, errors, disabled, onChange
               <TR key={l.key} className="align-top">
                 <TD>
                   {t(l.item)}
+                  {(renewed[l.key] ?? 0) > 0 && <span className="block text-caption font-normal text-ink-muted">{t('{n} renewed', { n: formatNumber(renewed[l.key]) })}</span>}
                   {l.done && <span className="block text-caption font-normal text-ink-muted">{t('Done: {work}', { work: doneText(t, l) })}</span>}
                 </TD>
                 <TD className="whitespace-nowrap">{l.size ?? <span className="text-ink-muted">–</span>}</TD>

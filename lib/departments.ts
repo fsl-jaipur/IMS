@@ -60,6 +60,8 @@ export interface DeptLine {
   /** Finished here (Finishing: finished and packed). */
   done: number;
   rejected: number;
+  /** Rejected here before, good again. */
+  renewed: number;
   sent: number;
   /** Finished, not sent on yet (Stitching, Job Work). */
   ready: number;
@@ -86,7 +88,12 @@ export const sortLines = <T extends { item: Item; size: Size | null }>(lines: T[
 export const deptSummary = (config: DeptConfig, d: Pick<DepartmentDetail, 'summary' | 'incoming' | 'assignments'>, sizes: Size[] = []): DeptSummary => {
   const keyOf = (r: { item: Item; size: Size | null }) => lineKey(r.item, r.size);
   const here = new Map(d.summary.map((r) => [keyOf(r), r]));
-  const incoming = new Map(d.incoming.map((r) => [keyOf(r), r]));
+  // More than one department can send the same item and size.
+  const incoming = new Map<LineKey, { item: Item; size: Size | null; pieces: number }>();
+  for (const r of d.incoming) {
+    const pieces = (incoming.get(keyOf(r))?.pieces ?? 0) + Math.max(0, n(r.notYetReceived));
+    incoming.set(keyOf(r), { item: r.item, size: r.size, pieces });
+  }
   const open = new Map<LineKey, number>();
   for (const a of d.assignments) open.set(keyOf(a), (open.get(keyOf(a)) ?? 0) + n(a.openQty));
 
@@ -103,7 +110,7 @@ export const deptSummary = (config: DeptConfig, d: Pick<DepartmentDetail, 'summa
       item,
       size,
       key,
-      toReceive: Math.max(0, n(incoming.get(key)?.notYetReceived)),
+      toReceive: incoming.get(key)?.pieces ?? 0,
       received: n(r?.received),
       // Not finished or rejected, and not open with any worker.
       notAssigned: config.usesWorkers ? Math.max(0, notYetDone - withWorkers) : 0,
@@ -111,8 +118,9 @@ export const deptSummary = (config: DeptConfig, d: Pick<DepartmentDetail, 'summa
       waiting: config.usesWorkers ? 0 : notYetDone,
       done: n(r?.processed),
       rejected: n(r?.rejected),
+      renewed: n(r?.renewed),
       sent: n(r?.transferred),
-      ready: config.next ? Math.max(0, n(r?.processed) - n(r?.transferred)) : 0,
+      ready: config.next ? Math.max(0, n(r?.processed) - (n(r?.transferred) - n(r?.sentWithoutWork))) : 0,
     };
   });
 

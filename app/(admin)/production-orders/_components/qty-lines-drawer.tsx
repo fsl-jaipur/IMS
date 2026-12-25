@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { Input } from '@/components/ui/field';
@@ -39,6 +39,14 @@ export interface QtyLinesDrawerProps {
   overKey: string;
   emptyKey: string;
   lines: QtyLine[];
+  /** Fields above the lines, e.g. which department the pieces go to. */
+  top?: ReactNode;
+  /** False when `top` is not filled in right (it shows and focuses its own error). */
+  checkTop?: () => boolean;
+  /** Another set of lines was chosen in `top`: what was typed is emptied. */
+  linesId?: string;
+  /** What `top` adds to the request: a change makes it another request, not a repeat. */
+  requestContext?: string;
   submit: (entries: QtyEntry[], requestKey: string) => Promise<unknown>;
   onClose: () => void;
   onSaved: (pieces: number) => void;
@@ -55,6 +63,18 @@ export const QtyLinesDrawer = (p: QtyLinesDrawerProps) => {
   const [saving, setSaving] = useState(false);
   const requestKey = useRef(newRequestKey());
 
+  const { linesId, requestContext } = p;
+  useEffect(() => {
+    setValues({});
+    setErrors({});
+    setFormError(null);
+    requestKey.current = newRequestKey();
+  }, [linesId]);
+  useEffect(() => {
+    setFormError(null);
+    requestKey.current = newRequestKey();
+  }, [requestContext]);
+
   const check = (v: SendFormValues) => validateQtyLines(v, lines, p.overKey, p.emptyKey);
   const change = (next: SendFormValues) => {
     setValues(next);
@@ -70,6 +90,10 @@ export const QtyLinesDrawer = (p: QtyLinesDrawerProps) => {
     if (saving) return;
     setSubmitted(true);
     const result = check(values);
+    if (p.checkTop && !p.checkTop()) {
+      setErrors(result.errors ?? {});
+      return;
+    }
     if (result.errors) {
       setErrors(result.errors);
       const first = p.lines.find((l) => result.errors.lines?.[lineKey(l.item, l.size)]) ?? p.lines[0];
@@ -105,6 +129,7 @@ export const QtyLinesDrawer = (p: QtyLinesDrawerProps) => {
       }
     >
       <form id={p.formId} noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {p.top}
         <div className="flex items-center justify-between gap-3">
           <p className="text-label text-ink-muted">
             {t(p.totalLabel, { n: formatNumber(p.lines.reduce((s, l) => s + l.max, 0)) })}

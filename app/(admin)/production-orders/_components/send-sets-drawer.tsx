@@ -10,7 +10,9 @@ import type { ItemCut } from '@/lib/cutting';
 import { formatNumber } from '@/lib/format';
 import { tn, useT } from '@/lib/i18n';
 import { planSets, setRowKey, validateSetSend, type SetSendErrors, type SetSendValues } from '@/lib/send-sets';
-import { ITEMS } from '@/lib/constants';
+import { ITEMS, STAGE_NAME } from '@/lib/constants';
+import { Field, Select } from '@/components/ui/field';
+import type { StageCode } from '@/lib/types';
 import { newRequestKey, tm } from './msg';
 
 interface SendSetsDrawerProps {
@@ -18,16 +20,19 @@ interface SendSetsDrawerProps {
   productCode: string;
   /** The product's items, with what is cut and sent per size. */
   items: ItemCut[];
+  /** Departments the sets may go to. null = an older backend: Stitching. */
+  targets: StageCode[] | null;
   onClose: () => void;
-  onSaved: (sets: number) => void;
+  onSaved: (sets: number, to: StageCode) => void;
 }
 
 const inputId = (key: string) => `send-${key}`;
 
-/** Cutting → Stitching: full sets only. Sets are entered per size; the form shows the pieces that go with them. */
-export const SendSetsDrawer = ({ open, productCode, items, onClose, onSaved }: SendSetsDrawerProps) => {
+/** Cutting → another department (usually Stitching): full sets only. Sets are entered per size; the form shows the pieces that go with them. */
+export const SendSetsDrawer = ({ open, productCode, items, targets, onClose, onSaved }: SendSetsDrawerProps) => {
   const t = useT();
   const plan = planSets(items);
+  const [to, setTo] = useState<StageCode>(targets && !targets.includes('STITCHING') ? (targets[0] ?? 'STITCHING') : 'STITCHING');
   const [values, setValues] = useState<SetSendValues>({});
   const [errors, setErrors] = useState<SetSendErrors>({});
   const [formError, setFormError] = useState<unknown>(null);
@@ -63,8 +68,8 @@ export const SendSetsDrawer = ({ open, productCode, items, onClose, onSaved }: S
     setErrors({});
     setSaving(true);
     try {
-      await api.transferPieces(productCode, 'cutting', now.entries, requestKey.current);
-      onSaved(now.sets);
+      await api.transferPieces(productCode, 'cutting', now.entries, requestKey.current, targets ? { toDepartment: to, workDone: true } : {});
+      onSaved(now.sets, to);
     } catch (e) {
       setFormError(e);
       setSaving(false);
@@ -75,8 +80,8 @@ export const SendSetsDrawer = ({ open, productCode, items, onClose, onSaved }: S
     <Drawer
       open={open}
       onClose={saving ? () => undefined : onClose}
-      title={t('Send to Stitching · {code}', { code: productCode })}
-      description={t('Only full sets go to Stitching. 1 set = {set}.', { set: setName })}
+      title={t('Send to {dept} · {code}', { code: productCode, dept: t(STAGE_NAME[to]) })}
+      description={t('Only full sets leave Cutting. 1 set = {set}.', { set: setName })}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>
@@ -89,6 +94,25 @@ export const SendSetsDrawer = ({ open, productCode, items, onClose, onSaved }: S
       }
     >
       <form id="send-form" noValidate onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {targets && targets.length > 1 && (
+          <Field id="send-to" label={t('Send to')} required>
+            <Select
+              id="send-to"
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value as StageCode);
+                setFormError(null);
+                requestKey.current = newRequestKey();
+              }}
+            >
+              {targets.map((c) => (
+                <option key={c} value={c}>
+                  {t(STAGE_NAME[c])}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
         <div className="flex items-center justify-between gap-3">
           <p className="text-label text-ink-muted">
             {tn(t, plan.total, '{n} full set ready to send', '{n} full sets ready to send', { n: formatNumber(plan.total) })}
@@ -120,7 +144,7 @@ export const SendSetsDrawer = ({ open, productCode, items, onClose, onSaved }: S
                   <TD>
                     {r.size ?? t('Dupatta')}
                     {r.size === null && !onlyDupatta && (
-                      <span className="block text-caption font-normal text-ink-muted">{t('The rest of these sets is already in Stitching')}</span>
+                      <span className="block text-caption font-normal text-ink-muted">{t('The rest of these sets has already left Cutting')}</span>
                     )}
                   </TD>
                   <TD className="tabular text-right">{formatNumber(r.max)}</TD>

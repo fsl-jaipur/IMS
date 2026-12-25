@@ -55,7 +55,7 @@ export const DepartmentsView = () => {
     <>
       <PageHeader
         title={only ? t(only.name) : t('Departments')}
-        subtitle={only && role ? t(ROLE_HELP[role]) : t('Raw material is received and sent to Cutting. Cutting records parts per size, and only complete sets go to Stitching. Pieces keep their size in every department.')}
+        subtitle={only && role ? t(ROLE_HELP[role]) : t('Raw material is received and sent to Cutting. Cutting records parts per size, and only complete sets leave Cutting. Pieces keep their size in every department.')}
       />
 
       {/* Phones: one row of small tabs that scrolls sideways. From sm up they wrap. */}

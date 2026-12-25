@@ -59,13 +59,21 @@ has Raw material and Products (without the other departments' numbers).
 - Kali is entered and shown in sets: 1 set = the product's Kali per Top (pieces) = one Top.
 - A complete Top / Bottom has one of each part in one size; the part with the fewest decides.
 - A full set = 1 Top + 1 Bottom of the same size + 1 Dupatta. The backend sends it (`fullSets`); the app never adds the items up.
-- Only full sets can be sent to Stitching (`lib/send-sets.ts`). An Admin can cancel a whole handover from the Cutting log until Stitching receives any of it.
+- Only full sets leave Cutting (`lib/send-sets.ts`). An Admin can cancel a whole handover from the Cutting log until the next department receives any of it.
 
 ## Job Work
 
 - One company can take any items and sizes in one go; the lines are sent one by one, never twice (`lib/send-lines.ts`).
 - Every job has a type (Embroidery, Handwork, …; managers can add more). Finished pieces can go for **More work** with another type, company or worker. They stop being ready for Finishing until they come back (`lib/job-work.ts`).
 - Types and More work appear once the backend has `GET /job-work/types`.
+
+## Sending pieces and renewing rejected ones
+
+- Pieces can go from any department to any other one, forward or back; Raw material is not part of this. The backend says where (`canSendTo`), and the app offers nothing else (`lib/moves.ts`).
+- Finished pieces never leave Finishing. Only pieces that were received there and not finished can go back.
+- Pieces can be sent on **finished** or **not worked on** (`workDone`). From Cutting only full sets go out the first time; pieces that came back to Cutting are counted per piece and never change the parts cut.
+- Every rejected piece has its own number (`R1042-1`) and is rejected, renewed or used again. A renewed piece starts again in the same department: it waits to be assigned (`lib/renewals.ts`).
+- Both appear by themselves once the backend sends `canSendTo` and has `GET /{department}/{code}/rejections`.
 
 ## Reports
 

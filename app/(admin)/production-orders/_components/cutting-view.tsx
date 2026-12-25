@@ -15,7 +15,8 @@ import { useLiveUpdates } from '@/hooks/use-live-updates';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/lib/auth-store';
 import { cn } from '@/lib/cn';
-import { LIVE_ROLES, itemHasSize } from '@/lib/constants';
+import { LIVE_ROLES, STAGE_NAME, itemHasSize } from '@/lib/constants';
+import { sendersOf, stageCodeOf } from '@/lib/moves';
 import { canSeeHistory } from '@/lib/logic';
 import { correctionPath, historyCorrection } from '@/lib/corrections';
 import { fabricsAtCutting, partsFor, shortParts, type ItemCut } from '@/lib/cutting';
@@ -27,6 +28,11 @@ import { canCancelHandover, canTakeBack, groupHandovers, piecesOf, planSets } fr
 import { productFabrics } from '@/lib/products';
 import type { HistoryEntry, Part } from '@/lib/types';
 import { tm } from './msg';
+import { MoveDrawer } from './move-drawer';
+import { ReceiveDrawer } from './receive-drawer';
+import { RejectPiecesDrawer } from './reject-pieces-drawer';
+import { RejectedPiecesCard } from './rejected-pieces';
+import { ReturnedPiecesCard } from './returned-pieces';
 import { ProductList, useSelectedProduct } from './product-list';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { balancesByFabric, CuttingMaterialCard, ReceiveAtCuttingDrawer } from './cutting-material';
@@ -35,12 +41,12 @@ import { SendSetsDrawer } from './send-sets-drawer';
 import { CancelHandoverDrawer } from './cancel-handover-drawer';
 import { Loader } from '@/components/ui/loader';
 
-const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', CUTTING_RECEIVE: 'Material received', TRANSFER_CANCEL: 'Handover cancelled' };
+const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', CUTTING_RECEIVE: 'Material received', TRANSFER_CANCEL: 'Handover cancelled', RECEIVE: 'Received', REJECT_RETURNED: 'Rejected', RENEW: 'Renewed', RENEW_CANCEL: 'Renew cancelled' };
 /** Entries visible in the log before it scrolls. */
 const LOG_VISIBLE_ROWS = 5;
 /** Entries loaded: enough to hold every line of the handovers shown. */
 const LOG_LIMIT = 200;
-const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok', CUTTING_RECEIVE: 'fabric' } as const;
+const ACTION_TONE = { CUT: 'production', REJECT: 'bad', TRANSFER: 'ok', CUTTING_RECEIVE: 'fabric', RECEIVE: 'fabric', REJECT_RETURNED: 'bad', RENEW: 'ok' } as const;
 
 /** One item of the Parts cut card: a row per size with the pieces of each part, and how many of the item they complete. */
 const ItemSizes = ({ item: i, kaliPerTop }: { item: ItemCut; kaliPerTop: number }) => {
@@ -108,6 +114,9 @@ const ItemSizes = ({ item: i, kaliPerTop }: { item: ItemCut; kaliPerTop: number 
   );
 };
 
+/** back-*: pieces that another department sent back to Cutting. */
+type DrawerKind = 'cut' | 'send' | 'receive' | 'back-receive' | 'back-send' | 'back-reject';
+
 export const CuttingView = () => {
   const t = useT();
   const role = useAuthStore((s) => s.user?.role);
@@ -124,17 +133,20 @@ export const CuttingView = () => {
     () => (code && showLog ? api.departmentHistory('cutting', code, LOG_LIMIT) : Promise.resolve([] as HistoryEntry[])),
     [code, showLog],
   );
+  // Rejected parts one by one; null while the backend cannot renew them.
+  const rejections = useApiData(() => (code ? api.rejections('cutting', code) : Promise.resolve(null)), [code]);
   const reloadAll = useCallback(() => {
+    void rejections.reload();
     void detail.reload();
     void products.reload();
     void log.reload();
-  }, [detail, products, log]);
+  }, [detail, products, log, rejections]);
 
   // Only Admin and Account manager may open the live stream (backend rule); others refresh by hand.
   const live = useLiveUpdates(reloadAll, !!role && LIVE_ROLES.includes(role));
 
-  const [drawer, setDrawer] = useState<{ kind: 'cut' | 'send' | 'receive' | null; key: number }>({ kind: null, key: 0 });
-  const open = (kind: 'cut' | 'send' | 'receive') => setDrawer((d) => ({ kind, key: d.key + 1 }));
+  const [drawer, setDrawer] = useState<{ kind: DrawerKind | null; key: number }>({ kind: null, key: 0 });
+  const open = (kind: DrawerKind) => setDrawer((d) => ({ kind, key: d.key + 1 }));
   const close = () => setDrawer((d) => ({ ...d, kind: null }));
   const [edit, setEdit] = useState<{ target: EditTarget | null; open: boolean; key: number }>({ target: null, open: false, key: 0 });
   const openEdit = (target: EditTarget) => setEdit((e) => ({ target, open: true, key: e.key + 1 }));
@@ -200,6 +212,16 @@ export const CuttingView = () => {
       ...(h.action === 'REJECT' ? { reason: h.reason } : {}),
     };
   };
+  const senders = sendersOf(current?.incoming ?? []);
+  const targets = current?.canSendTo ?? null;
+  /** Closes the form, says what was saved and loads the new numbers. A department name follows the language. */
+  const saved = (key: string, vars: Record<string, string | number>) => {
+    close();
+    const all: Record<string, string | number> = { code: current!.productCode, ...vars };
+    toast(() => tNow(key, { ...all, ...(typeof all.dept === 'string' ? { dept: tNow(all.dept) } : {}) }));
+    reloadAll();
+  };
+
   if (products.error && !products.data) {
     return (
       <Card>
@@ -287,10 +309,10 @@ export const CuttingView = () => {
                     <Button
                       onClick={() => open('send')}
                       disabled={setsToSend === 0}
-                      title={setsToSend === 0 ? t('No full set is ready. Only full sets go to Stitching.') : undefined}
+                      title={setsToSend === 0 ? t('No full set is ready. Only full sets leave Cutting.') : undefined}
                     >
                       <Send aria-hidden size={16} strokeWidth={1.8} />
-                      {t('Send to Stitching')}
+                      {t(targets ? 'Send full sets' : 'Send to Stitching')}
                     </Button>
                     <Button variant={waitingFabric ? 'secondary' : 'primary'} onClick={() => open('cut')} disabled={!hasFabric}>
                       <Scissors aria-hidden size={16} strokeWidth={1.8} />
@@ -320,7 +342,7 @@ export const CuttingView = () => {
               <StatCard tone="warn" label={t('Ready to send')} value={formatNumber(current.fullSets.ready)} unit={t('sets')} note={t('Complete, not sent yet')} />
               <StatCard
                 tone="ok"
-                label={t('Sent to Stitching')}
+                label={t(targets ? 'Sent on' : 'Sent to Stitching')}
                 value={formatNumber(current.fullSets.sent)}
                 unit={t('sets')}
                 note={t('Handed over by Cutting')}
@@ -350,6 +372,24 @@ export const CuttingView = () => {
               )}
             </Card>
 
+            <ReturnedPiecesCard
+              senders={senders}
+              waiting={current.returned}
+              canEdit={canEdit}
+              onReceive={() => open('back-receive')}
+              onSend={targets && targets.length > 0 ? () => open('back-send') : undefined}
+              onReject={() => open('back-reject')}
+            />
+            <RejectedPiecesCard
+              key={`rejected-${current.productCode}`}
+              productCode={current.productCode}
+              path="cutting"
+              entries={rejections.data ?? null}
+              error={rejections.error && !rejections.data ? rejections.error : null}
+              canEdit={canEdit}
+              onSaved={saved}
+            />
+
             {showLog && (
             <Card>
               <CardHeader title={t('Recent cutting entries')} subtitle={t('Latest first')} />
@@ -370,7 +410,7 @@ export const CuttingView = () => {
                         <li key={id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-3 sm:px-6">
                           <div className="min-w-0">
                             <p className="flex flex-wrap items-center gap-2 text-label text-ink">
-                              <Badge tone={pieces.length > 0 ? 'ok' : 'muted'}>{pieces.length > 0 ? t('Sent to Stitching') : t('Handover cancelled')}</Badge>
+                              <Badge tone={pieces.length > 0 ? 'ok' : 'muted'}>{pieces.length > 0 ? (stageCodeOf(first.toStage) ? t('Sent to {dept}', { dept: t(STAGE_NAME[stageCodeOf(first.toStage)!]) }) : t('Sent to Stitching')) : t('Handover cancelled')}</Badge>
                               <span className="tabular">
                                 {items
                                   .map((i) => ({ i, qty: pieces.filter((x) => x.item === i).reduce((n, x) => n + x.qty, 0) }))
@@ -520,13 +560,41 @@ export const CuttingView = () => {
                   open={drawer.kind === 'send'}
                   productCode={current.productCode}
                   items={current.items}
+                  targets={targets}
                   onClose={close}
-                  onSaved={(sets) => {
-                    close();
-                    const vars = { code: current.productCode, n: formatNumber(sets) };
-                    toast(() => tNow('{code}: {n} full sets sent to Stitching', vars));
-                    reloadAll();
-                  }}
+                  onSaved={(sets, to) => saved('{code}: {n} full sets sent to {dept}', { n: formatNumber(sets), dept: STAGE_NAME[to] })}
+                />
+                <ReceiveDrawer
+                  key={`back-receive-${drawer.key}`}
+                  open={drawer.kind === 'back-receive'}
+                  productCode={current.productCode}
+                  path="cutting"
+                  senders={senders}
+                  usualSender="Stitching"
+                  nameSender
+                  onClose={close}
+                  onSaved={(n) => saved('{code}: {n} pieces received', { n: formatNumber(n) })}
+                />
+                <MoveDrawer
+                  key={`back-send-${drawer.key}`}
+                  open={drawer.kind === 'back-send'}
+                  productCode={current.productCode}
+                  path="cutting"
+                  targets={targets ?? []}
+                  suggested="STITCHING"
+                  finished={[]}
+                  untouched={current.returned}
+                  onClose={close}
+                  onSaved={(n, to) => saved('{code}: {n} pieces sent to {dept}', { n: formatNumber(n), dept: STAGE_NAME[to] })}
+                />
+                <RejectPiecesDrawer
+                  key={`back-reject-${drawer.key}`}
+                  open={drawer.kind === 'back-reject'}
+                  path="cutting"
+                  productCode={current.productCode}
+                  lines={current.returned}
+                  onClose={close}
+                  onSaved={(n) => saved('{code}: {n} pieces rejected', { n: formatNumber(n) })}
                 />
               </>
             )}

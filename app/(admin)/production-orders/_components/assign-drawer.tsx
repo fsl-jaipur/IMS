@@ -9,6 +9,7 @@ import { api, errorMessage, type OutsourceBody } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { LineKey, SendFormErrors, SendFormValues } from '@/lib/cutting';
 import { alreadyDone, validateGive, type GiveSource } from '@/lib/job-work';
+import type { RejectedPiece } from '@/lib/renewals';
 import { JobTypeField } from './job-type-field';
 import { lineSender } from '@/lib/send-lines';
 import { OutsourceLines, doneText } from './outsource-lines';
@@ -25,6 +26,8 @@ interface AssignDrawerProps {
   productCode: string;
   /** Pieces that can be given out: per item + size, and finished ones that go for more work. */
   lines: GiveSource[];
+  /** Renewed pieces per line key: they can be chosen one by one. */
+  renewed?: Record<string, RejectedPiece[]>;
   /** "More work" on one finished assignment: its pieces are filled in. */
   startWith?: { key: string; outsource: boolean } | null;
   /** Job Work: kinds of work. null = this department or backend has none. */
@@ -52,6 +55,7 @@ export const AssignDrawer = ({
   config,
   productCode,
   lines,
+  renewed = {},
   startWith = null,
   jobTypes = null,
   jobTypesError = null,
@@ -80,6 +84,8 @@ export const AssignDrawer = ({
     ...(typeId ? { jobWorkTypeId: Number(typeId) } : {}),
     ...(l.fromAssignmentId !== undefined ? { fromAssignmentId: l.fromAssignmentId } : {}),
   });
+  /** Renewed pieces chosen for this worker (their ids). */
+  const [picked, setPicked] = useState<number[]>([]);
   const outsource = canOutsource && workType === 'OUTSOURCE';
   const [company, setCompany] = useState('');
   const [companyError, setCompanyError] = useState<Msg | undefined>();
@@ -129,7 +135,13 @@ export const AssignDrawer = ({
   }, [open, workers, config.workerType]);
 
   const chosen = lines.find((l) => l.key === values.line);
-  const check = (v: AssignValues) => validateAssign(v, lines, !!config.workerRequired);
+  const renewedHere = chosen && chosen.fromAssignmentId === undefined ? (renewed[chosen.key] ?? []) : [];
+  const usedIds = renewedHere.filter((p) => picked.includes(p.pieceId)).map((p) => p.pieceId);
+  const check = (v: AssignValues): ReturnType<typeof validateAssign> => {
+    const result = validateAssign(v, lines, !!config.workerRequired);
+    if (result.errors || result.body.qty >= usedIds.length) return result;
+    return { errors: { qty: { key: 'You chose {n} renewed pieces. Enter at least {n}.', vars: { n: usedIds.length } } } };
+  };
   const checkCompany = (name: string): Msg | undefined =>
     name.trim().length < 2
       ? { key: 'Enter the company name' }
@@ -212,7 +224,7 @@ export const AssignDrawer = ({
     setErrors({});
     setSaving(true);
     try {
-      await api.assignPieces(productCode, config.path, { ...result.body, ...(chosen ? extras(chosen) : {}) }, requestKey.current);
+      await api.assignPieces(productCode, config.path, { ...result.body, ...(chosen ? extras(chosen) : {}), ...(usedIds.length > 0 ? { rejectedPieceIds: usedIds } : {}) }, requestKey.current);
       const name = workers?.find((w) => w.employeeId === result.body.employeeId)?.employeeName ?? null;
       onSaved(result.body.qty, name);
     } catch (e) {
@@ -308,7 +320,10 @@ export const AssignDrawer = ({
             invalid={Boolean(errors.line)}
             aria-required="true"
             aria-describedby={describedBy('assign-line', undefined, tm(t, errors.line))}
-            onChange={(e) => change({ ...values, line: e.target.value as LineKey | '' })}
+            onChange={(e) => {
+              setPicked([]);
+              change({ ...values, line: e.target.value as LineKey | '' });
+            }}
           >
             <option value="">{t('Choose')}</option>
             {lines.map((l) => (
@@ -351,7 +366,7 @@ export const AssignDrawer = ({
               ))}
             </datalist>
           </Field>
-          <OutsourceLines lines={outLines} sent={sent} values={outValues} errors={outErrors} disabled={saving} onChange={changeOut} />
+          <OutsourceLines lines={outLines} renewed={Object.fromEntries(Object.entries(renewed).map(([k, v]) => [k, v.length]))} sent={sent} values={outValues} errors={outErrors} disabled={saving} onChange={changeOut} />
           </>
         ) : (
         <div>
@@ -464,6 +479,30 @@ export const AssignDrawer = ({
         </Field>
         )}
 
+        {!outsource && renewedHere.length > 0 && (
+          <fieldset>
+            <legend className="mb-1.5 text-label text-ink">{t('Renewed pieces')}</legend>
+            <div className="flex flex-wrap gap-2">
+              {renewedHere.map((p) => (
+                <label key={p.pieceId} className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-border-strong px-3 text-label text-ink">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-brand"
+                    checked={usedIds.includes(p.pieceId)}
+                    onChange={(e) => {
+                      const next = e.target.checked ? [...usedIds, p.pieceId] : usedIds.filter((x) => x !== p.pieceId);
+                      setPicked(next);
+                      // Choosing more renewed pieces than the number typed raises it.
+                      change({ ...values, qty: next.length > (Number(values.qty) || 0) ? String(next.length) : values.qty });
+                    }}
+                  />
+                  <span className="tabular">{p.pieceNo}</span>
+                </label>
+              ))}
+            </div>
+            <p className="mt-1.5 text-caption text-ink-muted">{t('Tick the ones this worker gets. If you tick none, new pieces go first.')}</p>
+          </fieldset>
+        )}
         {typeName && repeated.length > 0 && (
           <p role="status" className="rounded-md bg-warning-50 px-3 py-2 text-label text-ink">
             {t('{work} was already done on: {items}. Send them only if it has to be done again.', {

@@ -44,10 +44,12 @@ export const historyCorrection = (
   stagePath: string,
 ): CorrectionKind | null => {
   const { action } = h;
-  if (action === 'TRANSFER' && stagePath !== 'finishing') return 'handover';
+  if (action === 'TRANSFER') return 'handover';
   if (stagePath === 'cutting') {
     // Cut pieces, fabric used and cutting rejects are all parts of a cutting entry.
-    return action === 'CUT' || action === 'REJECT' ? 'cutting' : null;
+    if (action === 'CUT' || action === 'REJECT') return 'cutting';
+    // Pieces that another department sent back.
+    return action === 'RECEIVE' ? 'receive' : null;
   }
   if (action === 'RECEIVE') return 'receive';
   // A rejection recorded with a worker's (or company's) work belongs to that assignment: refused here.
