@@ -1,6 +1,7 @@
 'use client';
 
-import { ArchiveRestore, CloudOff, PackageSearch, Plus, RefreshCw, Search } from 'lucide-react';
+import { ArchiveRestore, CloudOff, PackageSearch, Plus, RefreshCw, Ruler, Search } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/admin/page-header';
 import { Button } from '@/components/ui/button';
@@ -31,6 +32,9 @@ export const ProductsView = () => {
   const t = useT();
 
   const { data, error, loading, reload } = useApiData(() => api.listProducts(), []);
+  // null until loaded, and when the backend does not have them: the forms then leave the category out.
+  const categories = useApiData(() => api.garmentCategories(), []).data;
+  const router = useRouter();
   const [products, setProducts] = useState<ProductSummary[]>([]);
   useEffect(() => {
     if (data) setProducts(data.products);
@@ -139,6 +143,12 @@ export const ProductsView = () => {
                 onChange={(e) => setQuery(e.target.value)}
               />
             </div>
+            {isAdmin && categories && (
+              <Button className="order-last sm:order-none" onClick={() => router.push('/products/categories')}>
+                <Ruler aria-hidden size={16} strokeWidth={1.8} />
+                {t('Garment categories')}
+              </Button>
+            )}
             {canEdit && (
               <Button variant="primary" className="shrink-0" onClick={openAdd}>
                 <Plus aria-hidden size={16} strokeWidth={1.8} />
@@ -258,6 +268,7 @@ export const ProductsView = () => {
       )}
 
       <ProductDrawer
+        categories={categories}
         key={addOpen.key}
         open={addOpen.open}
         takenCodes={takenCodes}
@@ -266,6 +277,7 @@ export const ProductsView = () => {
       />
 
       <ProductDetailsDrawer
+        categories={categories}
         open={viewing !== null}
         productCode={viewing}
         canEdit={canEdit}

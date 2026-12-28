@@ -24,9 +24,11 @@ import {
   type ReceiveFormValues,
 } from '@/lib/fabric';
 import { formatQuantity } from '@/lib/format';
+import { hasCategory } from '@/lib/garment';
 import { useT } from '@/lib/i18n';
 import type { Bundle, Fabric, Unit } from '@/lib/types';
 import { Loader } from '@/components/ui/loader';
+import { SavedWidth, WidthPicker } from './fabric-width';
 
 interface ReceiveFabricDrawerProps {
   open: boolean;
@@ -101,6 +103,8 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
   // The chosen product's components and existing bundles (their unit is fixed by the first delivery).
   const code = values.productCode;
   const product = useApiData(() => (code ? api.rawMaterial(code) : Promise.resolve(null)), [code]);
+  // The width only matters for the estimate, so it is asked once the backend has garment categories.
+  const widths = useApiData(() => (open ? api.garmentCategories() : Promise.resolve(null)), [open]).data !== null;
   const existing = useMemo(() => {
     const map: Partial<Record<Fabric, Bundle>> = {};
     for (const b of product.data?.rawMaterials ?? []) map[b.item] = b;
@@ -134,7 +138,7 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
   // A number typed in meters means nothing in pieces (and back): switching the unit empties the quantity.
   const setUnit = (item: Fabric, unit: Unit) => {
     if (values.bundles[item].unit === unit) return;
-    change({ ...values, bundles: { ...values.bundles, [item]: { ...values.bundles[item], unit, quantity: '' } } });
+    change({ ...values, bundles: { ...values.bundles, [item]: { ...values.bundles[item], unit, quantity: '', width: '' } } });
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
@@ -246,6 +250,12 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
                     )}
                     <div className="flex flex-col gap-4">
                       <UnitPicker item={item} value={unit} locked={Boolean(had)} onChange={(u) => setUnit(item, u)} />
+                      {widths && unit === 'METERS' && hasCategory(item) &&
+                        (had ? (
+                          <SavedWidth productCode={code} item={item} value={had.fabricWidth ?? null} idPrefix="receive" onSaved={() => void product.reload()} />
+                        ) : (
+                          <WidthPicker name={`receive-${fabricKey(item)}-width`} value={b.width ?? ''} onChange={(w) => setBundle(item, 'width', w)} />
+                        ))}
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <Field
                           id={id('quantity')}

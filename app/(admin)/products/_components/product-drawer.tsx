@@ -8,6 +8,7 @@ import { ImagePicker } from '@/components/ui/image-picker';
 import { useApiData } from '@/hooks/use-api-data';
 import { useAuthStore } from '@/lib/auth-store';
 import { ApiError, api, errorMessage } from '@/lib/api';
+import type { GarmentCategory } from '@/lib/garment';
 import { useT } from '@/lib/i18n';
 import { sortSizes } from '@/lib/products';
 import type { ProductSummary } from '@/lib/types';
@@ -24,6 +25,8 @@ interface ProductDrawerProps {
   open: boolean;
   /** Product IDs already registered, upper-cased, to catch duplicates before upload. */
   takenCodes: Set<string>;
+  /** null when the backend does not have them. */
+  categories: GarmentCategory[] | null;
   onClose: () => void;
   onSaved: (product: ProductSummary) => void;
 }
@@ -41,7 +44,7 @@ const focusField = (key: keyof ProductFormErrors) =>
   (key === 'sizes' ? document.querySelector<HTMLElement>('[id^="product-size-"]') : document.getElementById(FIELD_ID[key]))?.focus();
 
 /** Register a product: Product ID, photo (uploaded to Cloudinary by the backend), components and sizes. */
-export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDrawerProps) => {
+export const ProductDrawer = ({ open, takenCodes, categories, onClose, onSaved }: ProductDrawerProps) => {
   const [values, setValues] = useState<ProductFormValues>(emptyProductForm);
   const [errors, setErrors] = useState<ProductFormErrors>({});
   // Raw error, turned into text at render time so it follows the language toggle.
@@ -99,8 +102,8 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
 
     setSaving(true);
     try {
-      const { productCode, image, items, hasTopLining, hasBottomLining, hasKali, kaliPerTop, sizes } = result.data;
-      const { product } = await api.createProduct(productCode, image, items, { hasTopLining, hasBottomLining }, sizes, { hasKali, kaliPerTop });
+      const { productCode, image, items, hasTopLining, hasBottomLining, hasKali, kaliPerTop, topCategory, bottomCategory, sizes } = result.data;
+      const { product } = await api.createProduct(productCode, image, items, { hasTopLining, hasBottomLining }, sizes, { hasKali, kaliPerTop }, { topCategory, bottomCategory });
       onSaved({ ...product, totalCut: 0, totalRejected: 0, packedReady: 0 });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -170,7 +173,10 @@ export const ProductDrawer = ({ open, takenCodes, onClose, onSaved }: ProductDra
             hasBottomLining: values.hasBottomLining,
             hasKali: values.hasKali,
             kaliPerTop: values.kaliPerTop,
+            topCategory: values.topCategory,
+            bottomCategory: values.bottomCategory,
           }}
+          categories={categories}
           onChange={setComponents}
           error={err(errors.items)}
           kaliError={err(errors.kaliPerTop)}

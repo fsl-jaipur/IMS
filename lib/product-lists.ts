@@ -19,6 +19,9 @@ export interface CuttingListed extends ListedProduct {
   sentToStitching: number;
   /** Pieces. */
   rejected: number;
+  /** Pieces other departments sent back: on the way, and waiting here. Missing from an older backend. */
+  returnedNotYetReceived?: number;
+  returnedWaiting?: number;
 }
 /** Stitching and Job Work, in pieces. */
 export interface PiecesListed extends ListedProduct {
@@ -79,7 +82,9 @@ export const readProductPage = <P extends ListPath>(path: P, raw: unknown): { to
 /** The line under a Product ID: what this department has to do next, else how far it is. */
 export const cuttingNote = (p: CuttingListed): Msg => {
   if (p.fabricNotYetReceived) return msg('Material to receive');
+  if (Number(p.returnedNotYetReceived) > 0) return msg('{n} pcs to receive', { n: Number(p.returnedNotYetReceived) });
   if (p.readyToSend > 0) return msg('{n} sets ready to send', { n: p.readyToSend });
+  if (Number(p.returnedWaiting) > 0) return msg('{n} pcs came back', { n: Number(p.returnedWaiting) });
   return p.complete > 0 ? msg('{n} sets sent', { n: p.sentToStitching }) : msg('No full set yet');
 };
 export const piecesNote = (p: PiecesListed): Msg => {

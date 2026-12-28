@@ -1,5 +1,6 @@
 import { FABRICS, ITEMS, LINING_OF, PARTS, itemHasSize } from './constants';
 import { fabricKey } from './fabric';
+import { readEstimates, type FabricEstimate } from './garment';
 import { readSendTo } from './moves';
 import type { CuttingFabricBalance, CuttingPart, CuttingReceipt, CuttingRequest, Fabric, Incoming, Item, Part, QtyEntry, Size, StageCode } from './types';
 
@@ -103,6 +104,8 @@ export interface CuttingDetail {
   incoming: Incoming[];
   /** Pieces that came back and wait here. They count per piece, not as cut parts. */
   returned: { item: Item; size: Size | null; max: number }[];
+  /** Pieces the fabric used stands for and the rest can make, for Top and Bottom fabric in meters. */
+  estimates: FabricEstimate[];
 }
 
 type Obj = Record<string, unknown>;
@@ -124,6 +127,12 @@ const readSize = (raw: unknown, item: Item): SizeCut | null => {
   if (!cut || !extra || ![raw.complete, raw.sentToStitching, raw.readyToSend].every(isNumber)) return null;
   return { size: raw.size, cut, extra, sets: Number(raw.complete), sent: Number(raw.sentToStitching), ready: Number(raw.readyToSend) };
 };
+
+/** Pieces sent back to Cutting, received and not yet sent on or rejected: per item and size, from the department's `summary`. */
+const readReturned = (summary: unknown): { item: Item; size: Size | null; max: number }[] =>
+  (Array.isArray(summary) ? (summary as Obj[]) : [])
+    .map((r) => ({ item: r.item as Item, size: (r.size as Size | null) ?? null, max: n(r.returnedReceived) - n(r.returnedRejected) - n(r.sentWithoutWork) }))
+    .filter((r) => ITEMS.includes(r.item) && r.max > 0);
 
 /**
  * Reads the Cutting department's answer. Returns null when it does not look as expected, so the
@@ -172,9 +181,8 @@ export const readCutting = (raw: unknown): CuttingDetail | null => {
     fabric: ((fabric.fabric ?? []) as CuttingFabricBalance[]).map((f) => ({ ...f, sent: n(f.sent), received: n(f.received), notYetReceived: n(f.notYetReceived) })),
     canSendTo: readSendTo(raw.canSendTo, 'CUTTING'),
     incoming: Array.isArray(raw.incoming) ? (raw.incoming as Incoming[]) : [],
-    returned: (Array.isArray(raw.returned) ? (raw.returned as Obj[]) : [])
-      .map((r) => ({ item: r.item as Item, size: (r.size as Size | null) ?? null, max: n(r.waiting) }))
-      .filter((r) => r.max > 0),
+    returned: readReturned(raw.summary),
+    estimates: readEstimates(raw.fabricEstimates),
     receipts: ((fabric.receipts ?? []) as CuttingReceipt[]).map((x) => ({ ...x, id: Number(x.id), quantity: n(x.quantity) })),
   };
 };

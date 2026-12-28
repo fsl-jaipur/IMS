@@ -17,6 +17,9 @@ export interface ProductFormValues {
   /** The Top has Kali panels; `kaliPerTop` (1–100) pieces go into one Top. */
   hasKali: boolean;
   kaliPerTop: string;
+  /** Garment category codes, '' = not chosen. */
+  topCategory: string;
+  bottomCategory: string;
   /** Sizes the product comes in, from the Sizes list. */
   sizes: Size[];
 }
@@ -39,6 +42,8 @@ export const emptyProductForm = (): ProductFormValues => ({
   hasBottomLining: false,
   hasKali: false,
   kaliPerTop: '',
+  topCategory: '',
+  bottomCategory: '',
   sizes: [],
 });
 
@@ -58,6 +63,8 @@ const productSchema = (takenCodes: Set<string>) =>
     hasBottomLining: z.boolean(),
     hasKali: z.boolean(),
     kaliPerTop: z.string(),
+    topCategory: z.string(),
+    bottomCategory: z.string(),
     sizes: z.array(z.string()).min(1, 'Choose at least one size'),
   }).superRefine((v, ctx) => {
     if (!v.hasKali) return;
@@ -81,6 +88,8 @@ export interface ValidProduct {
   hasKali: boolean;
   /** Set when hasKali. */
   kaliPerTop?: number;
+  topCategory: string;
+  bottomCategory: string;
   sizes: Size[];
 }
 

@@ -1,0 +1,176 @@
+import { msg, type Msg } from './cutting';
+
+/**
+ * Garment categories (Anarkali, Palazzo, …) with the average meters one piece takes, per fabric width.
+ * Cutting shows from them how many pieces the fabric used stands for, and how many more the rest can make.
+ * The backend does the sums; nothing is calculated here.
+ */
+export type FabricWidth = 'LARGE' | 'SMALL';
+export const WIDTHS: FabricWidth[] = ['LARGE', 'SMALL'];
+export const WIDTH_LABEL: Record<FabricWidth, string> = { LARGE: 'Large width', SMALL: 'Small width' };
+export const readWidth = (v: unknown): FabricWidth | null => (v === 'LARGE' || v === 'SMALL' ? v : null);
+
+/** Only Top and Bottom have categories; Dupatta and lining fabric get no estimate. */
+export type CategoryItem = 'Top' | 'Bottom';
+export const CATEGORY_ITEMS: CategoryItem[] = ['Top', 'Bottom'];
+export const hasCategory = (item: string): item is CategoryItem => (CATEGORY_ITEMS as string[]).includes(item);
+
+/** On a product: its category, null until someone chooses one. */
+export interface ProductCategory {
+  code: string;
+  name: string;
+}
+/** A row of GET /garment-categories. */
+export interface GarmentCategory extends ProductCategory {
+  categoryId: number;
+  item: CategoryItem;
+  sortOrder: number;
+  isActive: boolean;
+  /** Average meters per piece; null = not set. */
+  large: number | null;
+  small: number | null;
+  /** Products that use it; null when the backend does not say. */
+  productCount: number | null;
+}
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const numberOrNull = (v: unknown): number | null => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+/** null when the answer has another shape: better a message than a list with values missing. */
+export const readCategories = (raw: unknown): GarmentCategory[] | null => {
+  const rows = Array.isArray(raw) ? raw : isObj(raw) ? (raw.categories ?? raw.garmentCategories) : null;
+  if (!Array.isArray(rows)) return null;
+  const out: GarmentCategory[] = [];
+  for (const r of rows as unknown[]) {
+    if (!isObj(r) || typeof r.code !== 'string' || typeof r.name !== 'string' || typeof r.item !== 'string' || !hasCategory(r.item)) return null;
+    const categoryId = numberOrNull(r.categoryId);
+    if (categoryId === null || !('largeWidthMeters' in r) || !('smallWidthMeters' in r)) return null;
+    out.push({
+      categoryId,
+      item: r.item,
+      code: r.code,
+      name: r.name,
+      sortOrder: numberOrNull(r.sortOrder) ?? 0,
+      isActive: r.isActive === undefined ? true : Boolean(r.isActive),
+      large: numberOrNull(r.largeWidthMeters),
+      small: numberOrNull(r.smallWidthMeters),
+      productCount: numberOrNull(r.productCount),
+    });
+  }
+  return out.sort((a, b) => CATEGORY_ITEMS.indexOf(a.item) - CATEGORY_ITEMS.indexOf(b.item) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+};
+
+export const readProductCategory = (raw: unknown): ProductCategory | null =>
+  isObj(raw) && typeof raw.code === 'string' ? { code: raw.code, name: typeof raw.name === 'string' ? raw.name : raw.code } : null;
+
+/** What a product form offers for an item: the active ones, and the one it already has. */
+export const categoryOptions = (all: GarmentCategory[], item: CategoryItem, chosen: string): ProductCategory[] =>
+  all.filter((c) => c.item === item && (c.isActive || c.code === chosen));
+
+/* ---------------- add or change a category (Admin) ---------------- */
+
+export interface CategoryForm {
+  item: CategoryItem | '';
+  name: string;
+  large: string;
+  small: string;
+  isActive: boolean;
+}
+export type CategoryErrors = Partial<Record<'item' | 'name' | 'large' | 'small', Msg>>;
+
+/** The backend refuses more than 3 decimals and averages over 50 m. */
+const MAX_AVERAGE = 50;
+const AVERAGE = /^\d+(\.\d{1,3})?$/;
+const checkAverage = (raw: string): { value: number | null; error?: Msg } => {
+  const v = raw.trim();
+  if (!v) return { value: null };
+  if (!AVERAGE.test(v) || Number(v) <= 0) return { value: null, error: msg('Enter meters as a number more than 0 (up to 3 decimals)') };
+  return Number(v) > MAX_AVERAGE ? { value: null, error: msg('One piece cannot take more than {n} m', { n: MAX_AVERAGE }) } : { value: Number(v) };
+};
+
+export interface CategoryBody {
+  item: CategoryItem;
+  name: string;
+  isActive: boolean;
+  largeWidthMeters: number | null;
+  smallWidthMeters: number | null;
+}
+
+/** `others` = the other categories, to catch the same name on the same item. */
+export const validateCategory = (v: CategoryForm, others: GarmentCategory[]): { errors: CategoryErrors; body?: undefined } | { errors?: undefined; body: CategoryBody } => {
+  const errors: CategoryErrors = {};
+  const name = v.name.trim().replace(/\s+/g, ' ');
+  if (!v.item) errors.item = msg('Choose Top or Bottom');
+  if (name.length < 2) errors.name = msg('Enter the name (at least 2 letters)');
+  else if (name.length > 100) errors.name = msg('Keep the name under 100 characters');
+  else if (others.some((c) => c.item === v.item && c.name.toLowerCase() === name.toLowerCase())) errors.name = msg('This category already exists');
+  const large = checkAverage(v.large);
+  const small = checkAverage(v.small);
+  if (large.error) errors.large = large.error;
+  if (small.error) errors.small = small.error;
+  if (Object.keys(errors).length) return { errors };
+  return { body: { item: v.item as CategoryItem, name, isActive: v.isActive, largeWidthMeters: large.value, smallWidthMeters: small.value } };
+};
+
+/* ---------------- the estimate in Cutting ---------------- */
+
+export interface FabricEstimate {
+  item: CategoryItem;
+  /** OK, or why there is no estimate. */
+  status: string;
+  /** The backend's own words, for a status this app does not know. */
+  message: string | null;
+  width: FabricWidth | null;
+  category: ProductCategory | null;
+  receivedMeters: number | null;
+  /** Of that, what reached Cutting. */
+  atCuttingMeters: number | null;
+  usedMeters: number | null;
+  leftMeters: number | null;
+  average: number | null;
+  piecesUsed: number | null;
+  piecesLeft: number | null;
+  /** Too little for one more piece. */
+  spareMeters: number | null;
+  /** Complete pieces really cut. */
+  actualPieces: number | null;
+}
+
+/** Fabric counted in pieces, or none received: Cutting then looks as it did before. */
+const HIDDEN = ['NOT_APPLICABLE', 'NO_FABRIC'];
+
+/** The estimates to show. An older backend sends none. */
+export const readEstimates = (raw: unknown): FabricEstimate[] =>
+  (Array.isArray(raw) ? (raw as unknown[]) : []).flatMap((e): FabricEstimate[] => {
+    if (!isObj(e) || typeof e.item !== 'string' || !hasCategory(e.item) || typeof e.status !== 'string' || HIDDEN.includes(e.status)) return [];
+    return [
+      {
+        item: e.item,
+        status: e.status,
+        message: typeof e.message === 'string' ? e.message : null,
+        width: readWidth(e.fabricWidth),
+        category: readProductCategory(e.category),
+        receivedMeters: numberOrNull(e.totalReceivedMeters),
+        atCuttingMeters: numberOrNull(e.receivedByCuttingMeters),
+        usedMeters: numberOrNull(e.consumedMeters),
+        leftMeters: numberOrNull(e.remainingMeters),
+        average: numberOrNull(e.averageConsumptionPerPiece),
+        piecesUsed: numberOrNull(e.estimatedConsumedPieces),
+        piecesLeft: numberOrNull(e.estimatedRemainingPieces),
+        spareMeters: numberOrNull(e.remainingFabricAfterEstimatedProduction),
+        actualPieces: numberOrNull(e.actualCompletePieces),
+      },
+    ];
+  });
+
+/** Why there is no estimate, and who can fix it. null when there is one. */
+export const estimateProblem = (e: FabricEstimate): Msg | null => {
+  if (e.status === 'OK' && e.piecesUsed !== null && e.piecesLeft !== null) return null;
+  if (e.status === 'CATEGORY_NOT_SET') return msg('No category is chosen for the {item}. Choose it on the Products page.', { item: e.item });
+  if (e.status === 'WIDTH_NOT_SET') return msg('The fabric width is not set. The Raw material department sets it with Receive.');
+  if (e.status === 'RATE_NOT_SET')
+    return msg('No average is set for {category} in this width. An Admin sets it under Garment categories.', { category: e.category?.name ?? e.item });
+  if (e.status === 'OVER_CONSUMED') return msg('More fabric is recorded as used than was received. Check the fabric used.');
+  return msg(e.message ?? 'No estimate can be made for this fabric.');
+};

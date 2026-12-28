@@ -7,8 +7,9 @@ const dateLocale = () => (currentLang() === 'hi' ? 'hi-IN' : 'en-GB');
 
 export const formatNumber = (value: number): string => value.toLocaleString(LOCALE);
 
-export const formatMeters = (value: number): string =>
-  `${value.toLocaleString(LOCALE, { maximumFractionDigits: 2 })} ${currentLang() === 'hi' ? 'मी' : 'm'}`;
+/** "2.5 m". `decimals`: averages per piece have up to 3. */
+export const formatMeters = (value: number, decimals = 2): string =>
+  `${value.toLocaleString(LOCALE, { maximumFractionDigits: decimals })} ${currentLang() === 'hi' ? 'मी' : 'm'}`;
 
 /** "120 m" or "200 pcs", for a raw material quantity in its unit. */
 export const formatQuantity = (value: number, unit: 'PIECES' | 'METERS'): string =>

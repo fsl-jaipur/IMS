@@ -40,16 +40,16 @@ export const correctionPath = (kind: CorrectionKind, productCode: string, id: nu
 
 /** Which history entries can be corrected from the log, and through which PUT. */
 export const historyCorrection = (
-  h: Pick<HistoryEntry, 'action'> & Partial<Pick<HistoryEntry, 'worker' | 'companyName' | 'workType'>>,
+  h: Pick<HistoryEntry, 'action'> & Partial<Pick<HistoryEntry, 'worker' | 'companyName' | 'workType' | 'part'>>,
   stagePath: string,
 ): CorrectionKind | null => {
   const { action } = h;
   if (action === 'TRANSFER') return 'handover';
   if (stagePath === 'cutting') {
     // Cut pieces, fabric used and cutting rejects are all parts of a cutting entry.
-    if (action === 'CUT' || action === 'REJECT') return 'cutting';
-    // Pieces that another department sent back.
-    return action === 'RECEIVE' ? 'receive' : null;
+    if (action === 'CUT') return 'cutting';
+    // Pieces that came back to Cutting have no part, and the backend has no correction for them.
+    return action === 'REJECT' && h.part ? 'cutting' : null;
   }
   if (action === 'RECEIVE') return 'receive';
   // A rejection recorded with a worker's (or company's) work belongs to that assignment: refused here.

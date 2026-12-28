@@ -32,7 +32,10 @@ describe('correctionBody', () => {
 describe('historyCorrection', () => {
   it('sends cutting pieces, fabric and rejects through the cutting entry', () => {
     expect(historyCorrection({ action: 'CUT' }, 'cutting')).toBe('cutting');
-    expect(historyCorrection({ action: 'REJECT' }, 'cutting')).toBe('cutting');
+    expect(historyCorrection({ action: 'REJECT', part: 'Front' }, 'cutting')).toBe('cutting');
+    // Pieces that came back to Cutting: received or rejected per piece, no correction route.
+    expect(historyCorrection({ action: 'REJECT', part: null }, 'cutting')).toBeNull();
+    expect(historyCorrection({ action: 'RECEIVE' }, 'cutting')).toBeNull();
     expect(historyCorrection({ action: 'TRANSFER' }, 'cutting')).toBe('handover');
     expect(historyCorrection({ action: 'SEND_TO_CUTTING' }, 'cutting')).toBeNull();
   });

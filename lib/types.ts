@@ -1,4 +1,5 @@
 /* Shapes returned by the EMS backend (see /docs on the backend). */
+import type { FabricWidth, ProductCategory } from './garment';
 
 export type Item = 'Top' | 'Bottom' | 'Dupatta';
 /**
@@ -82,6 +83,8 @@ export interface Bundle {
   sentToCutting?: number;
   /** received − rejected − sent to Cutting: the most that can still be sent. */
   availableQuantity?: number;
+  /** Bundles in meters; null until someone sets it. */
+  fabricWidth?: FabricWidth | null;
   bundleNumber: string | null;
   receivedMeters: number;
   rejectedMeters: number;
@@ -99,6 +102,8 @@ export interface ReceiveBundle {
   rejectedQuantity?: number;
   reason?: string;
   bundleNumber?: string;
+  /** Meters only. */
+  fabricWidth?: FabricWidth;
 }
 
 /** One line of POST /raw-material/:productCode/send-to-cutting, in the bundle's unit. */
@@ -298,6 +303,9 @@ export interface HistoryEntry {
 }
 
 export interface ProductInfo {
+  /** Garment category of the Top / Bottom; null until chosen. Missing from an older backend. */
+  topCategory?: ProductCategory | null;
+  bottomCategory?: ProductCategory | null;
   productId: number;
   productCode: string;
   imageUrl: string | null;
@@ -327,6 +335,9 @@ export interface ProductChanges {
   /** 1–100, required when hasKali. */
   kaliPerTop?: number;
   sizes?: Size[];
+  /** A category code; null clears it. */
+  topCategory?: string | null;
+  bottomCategory?: string | null;
 }
 
 /** Which list GET /products returns. deleted and all are Admin only. */

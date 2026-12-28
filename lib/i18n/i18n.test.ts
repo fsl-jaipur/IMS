@@ -115,7 +115,7 @@ describe('Hindi dictionary', () => {
         .filter((k) => k !== k.toUpperCase()),
       ...FABRICS,
       // Rule messages of the department forms, shown through t().
-      ...['cutting.ts', 'departments.ts', 'corrections.ts', 'finishing.ts', 'product-lists.ts', 'send-sets.ts', 'job-work.ts'].flatMap((f) =>
+      ...['cutting.ts', 'departments.ts', 'corrections.ts', 'finishing.ts', 'product-lists.ts', 'send-sets.ts', 'job-work.ts', 'garment.ts'].flatMap((f) =>
         [...readFileSync(join(ROOT, 'lib', f), 'utf8').matchAll(/msg\('([^']+)'/g)].map((m) => m[1]),
       ),
       // Texts handed to the shared department forms and lookup tables (translated inside them).
@@ -140,7 +140,7 @@ describe('Hindi dictionary', () => {
 
   it('uses the words people say in the factory, not book Hindi', () => {
     // प्रोडक्ट not उत्पाद, डिपार्टमेंट not विभाग, … (दर्ज़ी = tailor is fine, दर्ज = record is not).
-    const bookWords = /उत्पाद|विभाग|सिलाई|कच्च[ाे] माल|मात्रा|रद्द|सौंप|प्राप्त|प्रकार|इतिहास|उपयोगकर्ता|सक्रिय|दर्ज(?!\u093c)/;
+    const bookWords = /उत्पाद|विभाग|श्रेणी|औसत|अनुमान|सिलाई|कच्च[ाे] माल|मात्रा|रद्द|सौंप|प्राप्त|प्रकार|इतिहास|उपयोगकर्ता|सक्रिय|दर्ज(?!\u093c)/;
     expect(Object.entries(HI).filter(([, hi]) => bookWords.test(hi)).map(([en]) => en)).toEqual([]);
     const server = readFileSync(join(ROOT, 'lib', 'i18n', 'server-messages.ts'), 'utf8');
     expect(server.split('\n').filter((line) => bookWords.test(line))).toEqual([]);

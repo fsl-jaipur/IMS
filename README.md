@@ -45,6 +45,7 @@ after a refresh.
 | `/products`  | Admin, Account manager | List and search products. Add a product with its Product ID, a photo (uploaded to Cloudinary by the backend) and whether its Top / Bottom has lining. Open a product to see its lining (changeable until that item is cut), fabric bundles, parts cut and each department's numbers per item and size; replace its photo. |
 | `/sizes`     | Admin                       | Sizes used from Cutting on: add a size (added after the others), hide or show one. A size with pieces still in production cannot be hidden. |
 | `/fabric-rolls` | Admin, Account manager   | Raw material (the Account manager's only department): fabric received, used in cutting and left, per product and per bundle (Top, Bottom, Dupatta), with "Running low" flags. **Receive fabric** records a delivery for one product: meters per bundle and a bundle number (rejections are recorded later, as pieces, in the departments). A second delivery of the same bundle adds to it. Updates by itself when Cutting uses fabric. |
+| `/products/categories` | Admin | Garment categories (Anarkali, Palazzo, …) with the average meters per piece for large and small width fabric; add, change, switch off. Opened from Products. |
 | `/production-orders` | everyone (record: Admin and that department's manager) | Departments, one tab each; every manager sees only their own department, with no tabs. The log of entries, with its edit buttons, is Admin only. Pick a product on the left. **Cutting**: fabric left per bundle; parts cut and complete sets (the part with the fewest pieces is marked); **Record cutting** (good pieces per part and size, fabric used, rejected pieces with a reason); **Send to Stitching** (full sets only, per size: the app works out the Tops, Bottoms and Dupattas and counts what is already there). **Stitching / Job Work**: **Receive pieces** (never more than the previous department sent), **Assign** them to a tailor / worker (a new worker can be added on the spot; Job Work may leave the worker empty), **Record work** per worker (finished + rejected with a reason), **Reject pieces** not given out, **Send on**. **Finishing**: receive, reject, **Mark finished & packed**, then **Form sets** (one of each item in the same size) and **Pack bundles** (one set of every size). Each tab shows totals, a table per item and size, and the latest entries. |
 | `/managers`  | Admin                       | Create logins (name, email, mobile, role, password), change roles, reset passwords, remove (deactivate) with Undo, give access again. |
 | `/reports`   | Admin                       | Ten reports made by the backend (raw material, production, rejections, workers, outsource) for a week, month, year or any dates, with the filters each report takes. Totals and tables on screen (the latest 500 entries); **Excel** and **PDF** download the full report. The report, dates and filters are kept in the link. |
@@ -67,13 +68,21 @@ has Raw material and Products (without the other departments' numbers).
 - Every job has a type (Embroidery, Handwork, …; managers can add more). Finished pieces can go for **More work** with another type, company or worker. They stop being ready for Finishing until they come back (`lib/job-work.ts`).
 - Types and More work appear once the backend has `GET /job-work/types`.
 
+## Fabric estimate
+
+- Cutting shows about how many pieces the Top and Bottom fabric used stands for, and how many more the rest makes. The backend calculates it (`fabricEstimates` in `GET /cutting/{code}`); the app only shows it (`lib/garment.ts`).
+- It needs the product's category (product form), the fabric width (Receive fabric, or the product's details) and the average for both (Garment categories). When one is missing, the card says which and who sets it.
+- Fabric counted in pieces, Dupatta and lining fabric get no estimate.
+- All of it is hidden until the backend has `GET /garment-categories`.
+
 ## Sending pieces and renewing rejected ones
 
 - Pieces can go from any department to any other one, forward or back; Raw material is not part of this. The backend says where (`canSendTo`), and the app offers nothing else (`lib/moves.ts`).
 - Finished pieces never leave Finishing. Only pieces that were received there and not finished can go back.
 - Pieces can be sent on **finished** or **not worked on** (`workDone`). From Cutting only full sets go out the first time; pieces that came back to Cutting are counted per piece and never change the parts cut.
 - Every rejected piece has its own number (`R1042-1`) and is rejected, renewed or used again. A renewed piece starts again in the same department: it waits to be assigned (`lib/renewals.ts`).
-- Both appear by themselves once the backend sends `canSendTo` and has `GET /{department}/{code}/rejections`.
+- Sending appears once the backend sends `canSendTo`; renewing once it has `GET /{department}/{code}/rejections`.
+- Pieces waiting in Cutting after they came back = `returnedReceived − returnedRejected − sentWithoutWork` in its `summary`.
 
 ## Reports
 
@@ -128,6 +137,10 @@ Write what people say in the factory, in Hindi letters. Do not use book Hindi. T
 | Record | एंट्री करें | दर्ज करें |
 | Rejected | रिजेक्ट | अस्वीकृत |
 | Active | एक्टिव | सक्रिय |
+| Category | कैटेगरी | श्रेणी |
+| Average | एवरेज | औसत |
+| Estimate | अंदाज़ा | अनुमान |
+| Large / Small width (fabric) | बड़ी चौड़ाई / छोटी चौड़ाई | बड़ा पना / छोटा पना |
 
 - Keep as they are: काम, नाम, कपड़ा, कारीगर, दर्ज़ी, कारण, बाकी, कुल, तारीख, कटिंग, फ़िनिशिंग, साइज़, पीस, सेट, बंडल, मैनेजर, रिपोर्ट.
 - तैयार is right for finished goods (तैयार और पैक), and मिला for "found" (नहीं मिला).

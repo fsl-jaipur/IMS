@@ -34,6 +34,7 @@ import { RejectPiecesDrawer } from './reject-pieces-drawer';
 import { RejectedPiecesCard } from './rejected-pieces';
 import { ReturnedPiecesCard } from './returned-pieces';
 import { ProductList, useSelectedProduct } from './product-list';
+import { FabricEstimateCard } from './fabric-estimate';
 import { EditEntryDrawer, type EditTarget } from './edit-entry-drawer';
 import { balancesByFabric, CuttingMaterialCard, ReceiveAtCuttingDrawer } from './cutting-material';
 import { RecordCuttingDrawer } from './record-cutting-drawer';
@@ -351,6 +352,7 @@ export const CuttingView = () => {
             </section>
 
             <CuttingMaterialCard fabrics={fabrics} balances={balances} />
+            <FabricEstimateCard estimates={current.estimates} />
 
             <Card className="mb-6">
               <CardHeader

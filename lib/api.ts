@@ -4,6 +4,7 @@ import { readCutting } from './cutting';
 import type { DeptConfig } from './departments';
 import { readProductPage, type DepartmentLists, type ListPath } from './product-lists';
 import { readFinishingSets } from './finishing';
+import { readCategories, type CategoryBody, type FabricWidth, type GarmentCategory } from './garment';
 import { readSendTo } from './moves';
 import { readRejections, type RejectionEntry } from './renewals';
 import { fileNameOf, readReport } from './reports';
@@ -237,6 +238,7 @@ export const api = {
     lining: { hasTopLining: boolean; hasBottomLining: boolean },
     sizes: Size[],
     kali: { hasKali: boolean; kaliPerTop?: number } = { hasKali: false },
+    categories: { topCategory?: string; bottomCategory?: string } = {},
   ) => {
     const form = new FormData();
     form.append('productCode', productCode);
@@ -249,6 +251,8 @@ export const api = {
     form.append('hasBottomLining', String(lining.hasBottomLining));
     form.append('hasKali', String(kali.hasKali));
     if (kali.hasKali && kali.kaliPerTop) form.append('kaliPerTop', String(kali.kaliPerTop));
+    if (categories.topCategory) form.append('topCategory', categories.topCategory);
+    if (categories.bottomCategory) form.append('bottomCategory', categories.bottomCategory);
     form.append('sizes', JSON.stringify(sizes));
     return post<{ product: ProductSummary }>('/products', form);
   },
@@ -292,6 +296,9 @@ export const api = {
       { bundles },
       { 'Idempotency-Key': requestKey },
     ),
+  /** Set or correct the width of a bundle in meters. It changes only the estimates in Cutting. */
+  setFabricWidth: (productCode: string, item: Fabric, fabricWidth: FabricWidth) =>
+    put<unknown>(`/raw-material/${enc(productCode)}/fabric-width`, { item, fabricWidth }),
   /** Give raw material to Cutting: one line per component, in the bundle's unit, up to what is available. */
   sendToCutting: (productCode: string, transfers: CuttingTransferEntry[], requestKey: string) =>
     post<unknown>(`/raw-material/${enc(productCode)}/send-to-cutting`, { transfers }, { 'Idempotency-Key': requestKey }),
@@ -457,6 +464,30 @@ export const api = {
   createSize: async (name: string) => normalizeSize((await post<{ size: SizeRow }>('/sizes', { name })).size),
   setSizeShown: async (sizeId: number, isActive: boolean) =>
     normalizeSize((await patch<{ size: SizeRow }>(`/sizes/${sizeId}`, { isActive })).size),
+
+  /* garment categories */
+  /** Categories with their average meters per piece. null when the backend does not have them yet. */
+  garmentCategories: async (withInactive = false): Promise<GarmentCategory[] | null> => {
+    try {
+      const list = readCategories(await get<unknown>(`/garment-categories${withInactive ? '?includeInactive=true' : ''}`));
+      if (!list) throw new ApiError(0, 'The server sent garment categories this app cannot read.');
+      return list;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  /** Admin only. The backend makes the code from the name. */
+  createGarmentCategory: ({ item, name, largeWidthMeters, smallWidthMeters }: CategoryBody) =>
+    post<unknown>('/garment-categories', {
+      item,
+      name,
+      ...(largeWidthMeters === null ? {} : { largeWidthMeters }),
+      ...(smallWidthMeters === null ? {} : { smallWidthMeters }),
+    }),
+  /** Admin only. Takes the full new state; null leaves a width without a value. */
+  updateGarmentCategory: (categoryId: number, sortOrder: number, { name, isActive, largeWidthMeters, smallWidthMeters }: CategoryBody) =>
+    put<unknown>(`/garment-categories/${categoryId}`, { name, sortOrder, isActive, largeWidthMeters, smallWidthMeters }),
 
   /* dashboard */
   overview: (productCode?: string | null) =>

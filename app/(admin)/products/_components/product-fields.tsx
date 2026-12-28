@@ -3,10 +3,11 @@
 import { Plus, RefreshCw } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { Checkbox, FieldGroup, Input } from '@/components/ui/field';
+import { Checkbox, FieldGroup, Input, Select } from '@/components/ui/field';
 import { errorMessage } from '@/lib/api';
 import { checkSizeName } from '@/lib/sizes';
 import { ITEMS } from '@/lib/constants';
+import { categoryOptions, type GarmentCategory } from '@/lib/garment';
 import { useT } from '@/lib/i18n';
 import type { Item, Size } from '@/lib/types';
 import { Loader } from '@/components/ui/loader';
@@ -19,10 +20,14 @@ export interface ComponentsValue {
   hasKali: boolean;
   /** Kali pieces per Top (1–100), as typed. */
   kaliPerTop: string;
+  /** Garment category codes, '' = not chosen. */
+  topCategory: string;
+  bottomCategory: string;
 }
 
 type LinedItem = 'Top' | 'Bottom';
 const LINING_KEY: Record<LinedItem, 'hasTopLining' | 'hasBottomLining'> = { Top: 'hasTopLining', Bottom: 'hasBottomLining' };
+const CATEGORY_KEY: Record<LinedItem, 'topCategory' | 'bottomCategory'> = { Top: 'topCategory', Bottom: 'bottomCategory' };
 
 interface ComponentsFieldProps {
   idPrefix: string;
@@ -37,10 +42,12 @@ interface ComponentsFieldProps {
   /** Kali can't change any more (the Top is cut), with the reason. */
   lockedKali?: string;
   kaliError?: string;
+  /** null while they load, or when the backend does not have them. */
+  categories?: GarmentCategory[] | null;
 }
 
 /** Top / Bottom / Dupatta, with "With lining" under Top and Bottom. At least one is needed. */
-export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lockedItems = {}, lockedLining = {}, lockedKali, kaliError }: ComponentsFieldProps) => {
+export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lockedItems = {}, lockedLining = {}, lockedKali, kaliError, categories }: ComponentsFieldProps) => {
   const t = useT();
 
   const toggleItem = (item: Item, on: boolean) => {
@@ -53,6 +60,8 @@ export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lo
       hasBottomLining: items.includes('Bottom') && value.hasBottomLining,
       hasKali: top && value.hasKali,
       kaliPerTop: top && value.hasKali ? value.kaliPerTop : '',
+      topCategory: top ? value.topCategory : '',
+      bottomCategory: items.includes('Bottom') ? value.bottomCategory : '',
     });
   };
 
@@ -81,6 +90,30 @@ export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lo
                 aria-invalid={Boolean(error) || undefined}
                 onChange={(e) => toggleItem(item, e.target.checked)}
               />
+              {lined && on && categories && (
+                <div className="ml-6 mt-2 max-w-xs">
+                  <label htmlFor={`${idPrefix}-category-${lined}`} className="mb-1 block text-label text-ink">
+                    {t('{item} category', { item: t(lined) })}
+                  </label>
+                  <Select
+                    id={`${idPrefix}-category-${lined}`}
+                    value={value[CATEGORY_KEY[lined]]}
+                    disabled={disabled}
+                    aria-describedby={`${idPrefix}-category-${lined}-help`}
+                    onChange={(e) => onChange({ ...value, [CATEGORY_KEY[lined]]: e.target.value })}
+                  >
+                    <option value="">{t('Not chosen yet')}</option>
+                    {categoryOptions(categories, lined, value[CATEGORY_KEY[lined]]).map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <p id={`${idPrefix}-category-${lined}-help`} className="mt-1 text-caption font-normal text-ink-muted">
+                    {t('Cutting uses it to estimate how many pieces the fabric makes.')}
+                  </p>
+                </div>
+              )}
               {lined && (
                 <div className="ml-6 mt-2">
                   <Checkbox

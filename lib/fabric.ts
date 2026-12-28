@@ -1,4 +1,5 @@
 import { FABRICS, ITEMS } from './constants';
+import { hasCategory, type FabricWidth } from './garment';
 import type { Bundle, CuttingFabricBalance, Fabric, Item, RawMaterialFabric, RawMaterialRow, RawMaterialStatus, ReceiveBundle, Unit } from './types';
 
 /* ---------------- fabric per product (GET /raw-material/products) ---------------- */
@@ -73,6 +74,8 @@ export interface BundleInput {
   unit: Unit;
   quantity: string;
   bundleNumber: string;
+  /** Top and Bottom fabric in meters: for the estimate in Cutting. '' = not chosen. */
+  width?: FabricWidth | '';
 }
 
 export interface ReceiveFormValues {
@@ -89,7 +92,7 @@ export interface ReceiveFormErrors {
   bundles?: Partial<Record<Fabric, BundleErrors>>;
 }
 
-const emptyBundle = (): BundleInput => ({ unit: DEFAULT_UNIT, quantity: '', bundleNumber: '' });
+const emptyBundle = (): BundleInput => ({ unit: DEFAULT_UNIT, quantity: '', bundleNumber: '', width: '' });
 
 export const emptyReceiveForm = (productCode = ''): ReceiveFormValues => ({
   productCode,
@@ -102,7 +105,7 @@ const PIECES = /^\d+$/;
 /** Pieces are whole numbers; meters may have 2 decimals. */
 const inPieces = (u: Unit) => u === UNIT.pieces;
 
-const isBlank = (b: BundleInput) => !b.quantity.trim() && !b.bundleNumber.trim();
+const isBlank = (b: BundleInput) => !b.quantity.trim() && !b.bundleNumber.trim() && !b.width;
 
 /**
  * Checks the form the same way the backend does, so mistakes show next to the field.
@@ -134,7 +137,14 @@ export const validateReceive = (
     if (bundleNumber.length > 50) e.bundleNumber = 'Keep the bundle number under 50 characters';
 
     if (Object.keys(e).length) bundleErrors[item] = e;
-    else out.push({ item, unit: b.unit, quantity: Number(quantity), ...(bundleNumber ? { bundleNumber } : {}) });
+    else
+      out.push({
+        item,
+        unit: b.unit,
+        quantity: Number(quantity),
+        ...(bundleNumber ? { bundleNumber } : {}),
+        ...(b.width && !inPieces(b.unit) && hasCategory(item) ? { fabricWidth: b.width } : {}),
+      });
   }
 
   if (Object.keys(bundleErrors).length) errors.bundles = bundleErrors;

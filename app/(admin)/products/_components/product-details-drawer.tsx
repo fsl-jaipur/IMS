@@ -13,12 +13,14 @@ import { api, errorMessage } from '@/lib/api';
 import { ITEMS, PARTS, STAGES } from '@/lib/constants';
 import { bundleAvailable, bundleReceived, bundleRejected, bundleSent, bundleUnit } from '@/lib/fabric';
 import { formatNumber, formatQuantity, formatShortDate } from '@/lib/format';
+import { hasCategory, type GarmentCategory } from '@/lib/garment';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { productItems, sortSizes } from '@/lib/products';
 import { toast } from '@/lib/toast-store';
 import type { Item, ProductChanges, ProductDetail, Size } from '@/lib/types';
 import { ComponentsField, SizesField, type ComponentsValue } from './product-fields';
 import { CuttingTransfers } from '../../fabric-rolls/_components/cutting-transfers';
+import { SavedWidth } from '../../fabric-rolls/_components/fabric-width';
 import { RawMaterialDeliveries } from '../../fabric-rolls/_components/raw-material-deliveries';
 import { checkKaliPerTop, imageSchema } from './product-form';
 import { Loader } from '@/components/ui/loader';
@@ -30,6 +32,8 @@ interface ProductDetailsDrawerProps {
   canEdit: boolean;
   /** Admin only. */
   canDelete?: boolean;
+  /** null when the backend does not have them. */
+  categories: GarmentCategory[] | null;
   onClose: () => void;
   onImageChanged: (productCode: string, imageUrl: string) => void;
   /** Components or sizes were saved, so the list can show them. */
@@ -48,6 +52,8 @@ const draftOf = (d: ProductDetail): Draft => ({
   hasBottomLining: Boolean(d.product.hasBottomLining),
   hasKali: Boolean(d.product.hasKali),
   kaliPerTop: d.product.hasKali && d.product.kaliPerTop ? String(d.product.kaliPerTop) : '',
+  topCategory: d.product.topCategory?.code ?? '',
+  bottomCategory: d.product.bottomCategory?.code ?? '',
   sizes: d.product.sizes ?? [],
 });
 
@@ -66,6 +72,9 @@ const changesBetween = (saved: Draft, draft: Draft): ProductChanges => {
   // kaliPerTop goes with Kali switched on (new, or a new number).
   if (draft.hasKali && (saved.hasKali !== draft.hasKali || saved.kaliPerTop !== draft.kaliPerTop) && draft.kaliPerTop)
     c.kaliPerTop = Number(draft.kaliPerTop);
+  // An item that is taken away loses its category on the backend.
+  if (has(draft, 'Top') && saved.topCategory !== draft.topCategory) c.topCategory = draft.topCategory || null;
+  if (has(draft, 'Bottom') && saved.bottomCategory !== draft.bottomCategory) c.bottomCategory = draft.bottomCategory || null;
   if (!sameList(saved.sizes, draft.sizes)) c.sizes = draft.sizes;
   return c;
 };
@@ -76,6 +85,7 @@ export const ProductDetailsDrawer = ({
   productCode,
   canEdit,
   canDelete = false,
+  categories,
   onClose,
   onImageChanged,
   onDetailsChanged,
@@ -311,6 +321,7 @@ export const ProductDetailsDrawer = ({
                 <ComponentsField
                   idPrefix="edit"
                   value={draft}
+                  categories={categories}
                   disabled={saving}
                   lockedItems={locks.items}
                   lockedLining={locks.lining}
@@ -364,6 +375,15 @@ export const ProductDetailsDrawer = ({
             <h3 id="bundles-title" className="text-heading text-ink">
               {t('Raw material')}
             </h3>
+            {categories &&
+              data.rawMaterials.map((b) =>
+                bundleUnit(b) !== 'METERS' || !hasCategory(b.item) ? null : canEdit && productCode ? (
+                  <div key={`width-${b.item}`} className="mt-3 rounded-md border border-border p-3">
+                    <p className="mb-2 text-heading text-ink">{t(b.item)}</p>
+                    <SavedWidth productCode={productCode} item={b.item} value={b.fabricWidth ?? null} idPrefix="details" onSaved={() => void reload()} />
+                  </div>
+                ) : null,
+              )}
             {data.rawMaterials.length === 0 ? (
               <p className="mt-1 text-body text-ink-muted">{t('No raw material received yet.')}</p>
             ) : (
