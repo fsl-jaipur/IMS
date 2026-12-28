@@ -1,7 +1,8 @@
 import { msg, type Msg } from './cutting';
 
 /**
- * Garment categories (Anarkali, Palazzo, …) with the average meters one piece takes, per fabric width.
+ * Garment categories (Anarkali, Palazzo, …) with the average meters one piece takes: per fabric width for a Top,
+ * one fixed value for a Bottom, whose fabric always has the same width.
  * Cutting shows from them how many pieces the fabric used stands for, and how many more the rest can make.
  * The backend does the sums; nothing is calculated here.
  */
@@ -14,6 +15,8 @@ export const readWidth = (v: unknown): FabricWidth | null => (v === 'LARGE' || v
 export type CategoryItem = 'Top' | 'Bottom';
 export const CATEGORY_ITEMS: CategoryItem[] = ['Top', 'Bottom'];
 export const hasCategory = (item: string): item is CategoryItem => (CATEGORY_ITEMS as string[]).includes(item);
+/** Large or small width is only for Top fabric in meters. The backend refuses it on any other. */
+export const hasWidth = (item: string): item is 'Top' => item === 'Top';
 
 /** On a product: its category, null until someone chooses one. */
 export interface ProductCategory {
@@ -26,9 +29,11 @@ export interface GarmentCategory extends ProductCategory {
   item: CategoryItem;
   sortOrder: number;
   isActive: boolean;
-  /** Average meters per piece; null = not set. */
+  /** Average meters per piece; null = not set. Top: per width. */
   large: number | null;
   small: number | null;
+  /** Bottom: one value. */
+  fixed: number | null;
   /** Products that use it; null when the backend does not say. */
   productCount: number | null;
 }
@@ -45,7 +50,8 @@ export const readCategories = (raw: unknown): GarmentCategory[] | null => {
   for (const r of rows as unknown[]) {
     if (!isObj(r) || typeof r.code !== 'string' || typeof r.name !== 'string' || typeof r.item !== 'string' || !hasCategory(r.item)) return null;
     const categoryId = numberOrNull(r.categoryId);
-    if (categoryId === null || !('largeWidthMeters' in r) || !('smallWidthMeters' in r)) return null;
+    const complete = hasWidth(r.item) ? 'largeWidthMeters' in r && 'smallWidthMeters' in r : 'metersPerPiece' in r;
+    if (categoryId === null || !complete) return null;
     out.push({
       categoryId,
       item: r.item,
@@ -53,8 +59,9 @@ export const readCategories = (raw: unknown): GarmentCategory[] | null => {
       name: r.name,
       sortOrder: numberOrNull(r.sortOrder) ?? 0,
       isActive: r.isActive === undefined ? true : Boolean(r.isActive),
-      large: numberOrNull(r.largeWidthMeters),
-      small: numberOrNull(r.smallWidthMeters),
+      large: hasWidth(r.item) ? numberOrNull(r.largeWidthMeters) : null,
+      small: hasWidth(r.item) ? numberOrNull(r.smallWidthMeters) : null,
+      fixed: hasWidth(r.item) ? null : numberOrNull(r.metersPerPiece),
       productCount: numberOrNull(r.productCount),
     });
   }
@@ -73,11 +80,14 @@ export const categoryOptions = (all: GarmentCategory[], item: CategoryItem, chos
 export interface CategoryForm {
   item: CategoryItem | '';
   name: string;
+  /** Top. */
   large: string;
   small: string;
+  /** Bottom. */
+  fixed: string;
   isActive: boolean;
 }
-export type CategoryErrors = Partial<Record<'item' | 'name' | 'large' | 'small', Msg>>;
+export type CategoryErrors = Partial<Record<'item' | 'name' | 'large' | 'small' | 'fixed', Msg>>;
 
 /** The backend refuses more than 3 decimals and averages over 50 m. */
 const MAX_AVERAGE = 50;
@@ -93,8 +103,8 @@ export interface CategoryBody {
   item: CategoryItem;
   name: string;
   isActive: boolean;
-  largeWidthMeters: number | null;
-  smallWidthMeters: number | null;
+  /** Only the kind that fits the item: the backend refuses the other. null = no value. */
+  averages: { largeWidthMeters: number | null; smallWidthMeters: number | null } | { metersPerPiece: number | null };
 }
 
 /** `others` = the other categories, to catch the same name on the same item. */
@@ -105,12 +115,16 @@ export const validateCategory = (v: CategoryForm, others: GarmentCategory[]): { 
   if (name.length < 2) errors.name = msg('Enter the name (at least 2 letters)');
   else if (name.length > 100) errors.name = msg('Keep the name under 100 characters');
   else if (others.some((c) => c.item === v.item && c.name.toLowerCase() === name.toLowerCase())) errors.name = msg('This category already exists');
-  const large = checkAverage(v.large);
-  const small = checkAverage(v.small);
+  // What was typed for the other item is not sent, so it is not checked either.
+  const large = checkAverage(v.item === 'Top' ? v.large : '');
+  const small = checkAverage(v.item === 'Top' ? v.small : '');
+  const fixed = checkAverage(v.item === 'Bottom' ? v.fixed : '');
   if (large.error) errors.large = large.error;
   if (small.error) errors.small = small.error;
+  if (fixed.error) errors.fixed = fixed.error;
   if (Object.keys(errors).length) return { errors };
-  return { body: { item: v.item as CategoryItem, name, isActive: v.isActive, largeWidthMeters: large.value, smallWidthMeters: small.value } };
+  const averages = hasWidth(v.item) ? { largeWidthMeters: large.value, smallWidthMeters: small.value } : { metersPerPiece: fixed.value };
+  return { body: { item: v.item as CategoryItem, name, isActive: v.isActive, averages } };
 };
 
 /* ---------------- the estimate in Cutting ---------------- */
@@ -149,7 +163,7 @@ export const readEstimates = (raw: unknown): FabricEstimate[] =>
         item: e.item,
         status: e.status,
         message: typeof e.message === 'string' ? e.message : null,
-        width: readWidth(e.fabricWidth),
+        width: hasWidth(e.item) ? readWidth(e.fabricWidth) : null,
         category: readProductCategory(e.category),
         receivedMeters: numberOrNull(e.totalReceivedMeters),
         atCuttingMeters: numberOrNull(e.receivedByCuttingMeters),
@@ -169,8 +183,12 @@ export const estimateProblem = (e: FabricEstimate): Msg | null => {
   if (e.status === 'OK' && e.piecesUsed !== null && e.piecesLeft !== null) return null;
   if (e.status === 'CATEGORY_NOT_SET') return msg('No category is chosen for the {item}. Choose it on the Products page.', { item: e.item });
   if (e.status === 'WIDTH_NOT_SET') return msg('The fabric width is not set. The Raw material department sets it with Receive.');
-  if (e.status === 'RATE_NOT_SET')
-    return msg('No average is set for {category} in this width. An Admin sets it under Garment categories.', { category: e.category?.name ?? e.item });
+  if (e.status === 'RATE_NOT_SET') {
+    const category = e.category?.name ?? e.item;
+    return hasWidth(e.item)
+      ? msg('No average is set for {category} in this width. An Admin sets it under Garment categories.', { category })
+      : msg('No average is set for {category}. An Admin sets it under Garment categories.', { category });
+  }
   if (e.status === 'OVER_CONSUMED') return msg('More fabric is recorded as used than was received. Check the fabric used.');
   return msg(e.message ?? 'No estimate can be made for this fabric.');
 };

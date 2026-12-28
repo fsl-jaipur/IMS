@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { fabricKey } from '@/lib/fabric';
-import { WIDTHS, WIDTH_LABEL, type CategoryItem, type FabricWidth } from '@/lib/garment';
+import { WIDTHS, WIDTH_LABEL, type FabricWidth } from '@/lib/garment';
 import { t as tNow, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 
@@ -44,7 +44,8 @@ export const WidthPicker = ({ name, value, disabled, onChange }: WidthPickerProp
 
 interface SavedWidthProps {
   productCode: string;
-  item: CategoryItem;
+  /** Only Top fabric has a width. */
+  item: 'Top';
   value: FabricWidth | null;
   /** Keeps two pickers for the same fabric on one page apart. */
   idPrefix: string;

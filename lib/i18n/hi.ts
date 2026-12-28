@@ -1064,7 +1064,7 @@ export const HI: Record<string, string> = {
   "Can still make about": "लगभग इतने और बनेंगे",
   "Add category": "कैटेगरी जोड़ें",
   "Edit category": "कैटेगरी बदलें",
-  "The average meters one piece takes. Leave a width empty if you do not know it: Cutting then shows no estimate for it.": "एक पीस में लगने वाले एवरेज मीटर। जो चौड़ाई पता न हो उसे खाली छोड़ें: कटिंग में उसका अंदाज़ा नहीं दिखेगा।",
+  "The average meters one piece takes. Leave it empty if you do not know it: Cutting then shows no estimate.": "एक पीस में लगने वाले एवरेज मीटर। पता न हो तो खाली छोड़ें: तब कटिंग में अंदाज़ा नहीं दिखेगा।",
   "e.g. Anarkali": "जैसे Anarkali (अनारकली)",
   "Large width: meters per piece": "बड़ी चौड़ाई: एक पीस के मीटर",
   "Small width: meters per piece": "छोटी चौड़ाई: एक पीस के मीटर",
@@ -1086,4 +1086,7 @@ export const HI: Record<string, string> = {
   "{item} category": "{item} की कैटेगरी",
   "Not chosen yet": "अभी नहीं चुना",
   "No estimate can be made for this fabric.": "इस कपड़े का अंदाज़ा नहीं लग सकता।",
+  "Meters per piece": "एक पीस के मीटर",
+  "Meters for one piece. The fabric always has the same width.": "एक पीस के मीटर। इस कपड़े की चौड़ाई हमेशा एक ही होती है।",
+  "No average is set for {category}. An Admin sets it under Garment categories.": "{category} का एवरेज नहीं डाला गया है। एडमिन इसे गारमेंट कैटेगरी में डालता है।",
 };

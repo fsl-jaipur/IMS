@@ -18,7 +18,12 @@ interface CategoryDrawerProps {
   onSaved: (name: string, isNew: boolean) => void;
 }
 
-const FIELDS = ['item', 'name', 'large', 'small'] as const;
+const FIELDS = ['item', 'name', 'large', 'small', 'fixed'] as const;
+const AVERAGE_LABEL = {
+  large: 'Large width: meters per piece',
+  small: 'Small width: meters per piece',
+  fixed: 'Meters per piece',
+} as const;
 const text = (n: number | null | undefined) => (n == null ? '' : String(n));
 
 /** Add a garment category, or change its name, averages and whether it can be chosen. */
@@ -30,6 +35,7 @@ export const CategoryDrawer = ({ open, category, all, onClose, onSaved }: Catego
     name: category?.name ?? '',
     large: text(category?.large),
     small: text(category?.small),
+    fixed: text(category?.fixed),
     isActive: category?.isActive ?? true,
   }));
   const [errors, setErrors] = useState<CategoryErrors>({});
@@ -73,7 +79,7 @@ export const CategoryDrawer = ({ open, category, all, onClose, onSaved }: Catego
       open={open}
       onClose={saving ? () => undefined : onClose}
       title={isNew ? t('Add category') : t('Edit category')}
-      description={t('The average meters one piece takes. Leave a width empty if you do not know it: Cutting then shows no estimate for it.')}
+      description={t('The average meters one piece takes. Leave it empty if you do not know it: Cutting then shows no estimate.')}
       footer={
         <>
           <Button onClick={onClose} disabled={saving}>
@@ -124,11 +130,11 @@ export const CategoryDrawer = ({ open, category, all, onClose, onSaved }: Catego
           />
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {(['large', 'small'] as const).map((k) => {
+          {(values.item === 'Top' ? (['large', 'small'] as const) : values.item === 'Bottom' ? (['fixed'] as const) : []).map((k) => {
             const id = `category-${k}`;
             const e = tm(t, errors[k]);
             return (
-              <Field key={k} id={id} label={t(k === 'large' ? 'Large width: meters per piece' : 'Small width: meters per piece')} optional error={e}>
+              <Field key={k} id={id} label={t(AVERAGE_LABEL[k])} optional error={e}>
                 <Input
                   id={id}
                   inputMode="decimal"

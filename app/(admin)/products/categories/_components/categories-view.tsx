@@ -15,7 +15,7 @@ import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useApiData } from '@/hooks/use-api-data';
 import { api } from '@/lib/api';
 import { formatMeters, formatNumber } from '@/lib/format';
-import { CATEGORY_ITEMS, type GarmentCategory } from '@/lib/garment';
+import { CATEGORY_ITEMS, hasWidth, type GarmentCategory } from '@/lib/garment';
 import { t as tNow, useT } from '@/lib/i18n';
 import { toast } from '@/lib/toast-store';
 import { CategoryDrawer } from './category-drawer';
@@ -69,7 +69,7 @@ const Categories = () => {
             const rows = data.filter((c) => c.item === item);
             return (
               <Card key={item}>
-                <CardHeader title={t(item)} subtitle={t('Meters for one piece')} />
+                <CardHeader title={t(item)} subtitle={hasWidth(item) ? t('Meters for one piece') : t('Meters for one piece. The fabric always has the same width.')} />
                 {rows.length === 0 ? (
                   <EmptyState icon={<Ruler size={20} strokeWidth={1.8} />} title={t('No categories yet')} message={t('Add the first one.')} />
                 ) : (
@@ -77,8 +77,11 @@ const Categories = () => {
                     <THead>
                       <tr>
                         <TH>{t('Name')}</TH>
-                        <TH className="text-right">{t('Large width')}</TH>
-                        <TH className="text-right">{t('Small width')}</TH>
+                        {(hasWidth(item) ? ['Large width', 'Small width'] : ['Meters per piece']).map((h) => (
+                          <TH key={h} className="text-right">
+                            {t(h)}
+                          </TH>
+                        ))}
                         <TH className="text-right">{t('Products')}</TH>
                         <TH>
                           <span className="sr-only">{t('Actions')}</span>
@@ -94,8 +97,11 @@ const Categories = () => {
                               {!c.isActive && <Badge tone="muted">{t('Switched off')}</Badge>}
                             </p>
                           </TD>
-                          <TD className="tabular whitespace-nowrap text-right">{average(c.large)}</TD>
-                          <TD className="tabular whitespace-nowrap text-right">{average(c.small)}</TD>
+                          {(hasWidth(item) ? [c.large, c.small] : [c.fixed]).map((n, i) => (
+                            <TD key={i} className="tabular whitespace-nowrap text-right">
+                              {average(n)}
+                            </TD>
+                          ))}
                           <TD className="tabular text-right">{c.productCount === null ? '–' : formatNumber(c.productCount)}</TD>
                           <TD className="text-right">
                             <IconButton label={t('Edit {name}', { name: c.name })} onClick={() => open(c)}>

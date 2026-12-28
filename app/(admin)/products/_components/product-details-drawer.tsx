@@ -13,7 +13,7 @@ import { api, errorMessage } from '@/lib/api';
 import { ITEMS, PARTS, STAGES } from '@/lib/constants';
 import { bundleAvailable, bundleReceived, bundleRejected, bundleSent, bundleUnit } from '@/lib/fabric';
 import { formatNumber, formatQuantity, formatShortDate } from '@/lib/format';
-import { hasCategory, type GarmentCategory } from '@/lib/garment';
+import { hasWidth, type GarmentCategory } from '@/lib/garment';
 import { t as tNow, tn, useT } from '@/lib/i18n';
 import { productItems, sortSizes } from '@/lib/products';
 import { toast } from '@/lib/toast-store';
@@ -377,7 +377,7 @@ export const ProductDetailsDrawer = ({
             </h3>
             {categories &&
               data.rawMaterials.map((b) =>
-                bundleUnit(b) !== 'METERS' || !hasCategory(b.item) ? null : canEdit && productCode ? (
+                bundleUnit(b) !== 'METERS' || !hasWidth(b.item) ? null : canEdit && productCode ? (
                   <div key={`width-${b.item}`} className="mt-3 rounded-md border border-border p-3">
                     <p className="mb-2 text-heading text-ink">{t(b.item)}</p>
                     <SavedWidth productCode={productCode} item={b.item} value={b.fabricWidth ?? null} idPrefix="details" onSaved={() => void reload()} />

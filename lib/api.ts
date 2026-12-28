@@ -296,8 +296,8 @@ export const api = {
       { bundles },
       { 'Idempotency-Key': requestKey },
     ),
-  /** Set or correct the width of a bundle in meters. It changes only the estimates in Cutting. */
-  setFabricWidth: (productCode: string, item: Fabric, fabricWidth: FabricWidth) =>
+  /** Set or correct the width of the Top fabric in meters. It changes only the estimates in Cutting. */
+  setFabricWidth: (productCode: string, item: 'Top', fabricWidth: FabricWidth) =>
     put<unknown>(`/raw-material/${enc(productCode)}/fabric-width`, { item, fabricWidth }),
   /** Give raw material to Cutting: one line per component, in the bundle's unit, up to what is available. */
   sendToCutting: (productCode: string, transfers: CuttingTransferEntry[], requestKey: string) =>
@@ -478,16 +478,11 @@ export const api = {
     }
   },
   /** Admin only. The backend makes the code from the name. */
-  createGarmentCategory: ({ item, name, largeWidthMeters, smallWidthMeters }: CategoryBody) =>
-    post<unknown>('/garment-categories', {
-      item,
-      name,
-      ...(largeWidthMeters === null ? {} : { largeWidthMeters }),
-      ...(smallWidthMeters === null ? {} : { smallWidthMeters }),
-    }),
-  /** Admin only. Takes the full new state; null leaves a width without a value. */
-  updateGarmentCategory: (categoryId: number, sortOrder: number, { name, isActive, largeWidthMeters, smallWidthMeters }: CategoryBody) =>
-    put<unknown>(`/garment-categories/${categoryId}`, { name, sortOrder, isActive, largeWidthMeters, smallWidthMeters }),
+  createGarmentCategory: ({ item, name, averages }: CategoryBody) =>
+    post<unknown>('/garment-categories', { item, name, ...Object.fromEntries(Object.entries(averages).filter(([, v]) => v !== null)) }),
+  /** Admin only. Takes the full new state; null leaves an average without a value. */
+  updateGarmentCategory: (categoryId: number, sortOrder: number, { name, isActive, averages }: CategoryBody) =>
+    put<unknown>(`/garment-categories/${categoryId}`, { name, sortOrder, isActive, ...averages }),
 
   /* dashboard */
   overview: (productCode?: string | null) =>

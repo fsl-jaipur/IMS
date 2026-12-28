@@ -24,7 +24,7 @@ import {
   type ReceiveFormValues,
 } from '@/lib/fabric';
 import { formatQuantity } from '@/lib/format';
-import { hasCategory } from '@/lib/garment';
+import { hasWidth } from '@/lib/garment';
 import { useT } from '@/lib/i18n';
 import type { Bundle, Fabric, Unit } from '@/lib/types';
 import { Loader } from '@/components/ui/loader';
@@ -250,7 +250,7 @@ export const ReceiveFabricDrawer = ({ open, initialCode, rows, onClose, onSaved 
                     )}
                     <div className="flex flex-col gap-4">
                       <UnitPicker item={item} value={unit} locked={Boolean(had)} onChange={(u) => setUnit(item, u)} />
-                      {widths && unit === 'METERS' && hasCategory(item) &&
+                      {widths && unit === 'METERS' && hasWidth(item) &&
                         (had ? (
                           <SavedWidth productCode={code} item={item} value={had.fabricWidth ?? null} idPrefix="receive" onSaved={() => void product.reload()} />
                         ) : (

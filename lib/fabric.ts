@@ -1,5 +1,5 @@
 import { FABRICS, ITEMS } from './constants';
-import { hasCategory, type FabricWidth } from './garment';
+import { hasWidth, type FabricWidth } from './garment';
 import type { Bundle, CuttingFabricBalance, Fabric, Item, RawMaterialFabric, RawMaterialRow, RawMaterialStatus, ReceiveBundle, Unit } from './types';
 
 /* ---------------- fabric per product (GET /raw-material/products) ---------------- */
@@ -74,7 +74,7 @@ export interface BundleInput {
   unit: Unit;
   quantity: string;
   bundleNumber: string;
-  /** Top and Bottom fabric in meters: for the estimate in Cutting. '' = not chosen. */
+  /** Top fabric in meters: for the estimate in Cutting. '' = not chosen. */
   width?: FabricWidth | '';
 }
 
@@ -143,7 +143,7 @@ export const validateReceive = (
         unit: b.unit,
         quantity: Number(quantity),
         ...(bundleNumber ? { bundleNumber } : {}),
-        ...(b.width && !inPieces(b.unit) && hasCategory(item) ? { fabricWidth: b.width } : {}),
+        ...(b.width && !inPieces(b.unit) && hasWidth(item) ? { fabricWidth: b.width } : {}),
       });
   }
 
