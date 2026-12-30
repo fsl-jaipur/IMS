@@ -6,8 +6,12 @@ import type { Item, Size } from '@/lib/types';
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
+export const MAX_NAME = 150;
+
 export interface ProductFormValues {
   productCode: string;
+  /** Optional; shown next to the Product ID. */
+  productName: string;
   image: File | null;
   /** Components this product is made of (Top, Bottom, Dupatta). */
   items: Item[];
@@ -36,6 +40,7 @@ export const checkKaliPerTop = (raw: string): string | undefined => {
 
 export const emptyProductForm = (): ProductFormValues => ({
   productCode: '',
+  productName: '',
   image: null,
   items: [],
   hasTopLining: false,
@@ -57,6 +62,7 @@ const productSchema = (takenCodes: Set<string>) =>
       .max(50, 'Keep the Product ID under 50 characters')
       .regex(PRODUCT_CODE_PATTERN, 'Use letters, numbers, - and _ only (no spaces)')
       .refine((code) => !takenCodes.has(code.toUpperCase()), 'This Product ID is already registered'),
+    productName: z.string().trim().max(MAX_NAME),
     image: imageSchema,
     items: z.array(z.enum(ITEMS as [Item, ...Item[]])).min(1, 'Choose at least one component'),
     hasTopLining: z.boolean(),
@@ -81,6 +87,8 @@ export const imageSchema = z
 
 export interface ValidProduct {
   productCode: string;
+  /** '' = none. */
+  productName: string;
   image: File;
   items: Item[];
   hasTopLining: boolean;

@@ -195,7 +195,7 @@ export const shortParts = (cut: Partial<Record<Part, number>>, needed: Part[]): 
 };
 
 /** Fabric Cutting has received, and so can cut from. */
-export type CuttingFabrics = Partial<Record<Fabric, Pick<CuttingFabricBalance, 'unit' | 'sent' | 'received'>>>;
+export type CuttingFabrics = Partial<Record<Fabric, Pick<CuttingFabricBalance, 'unit' | 'sent' | 'received' | 'cuttingFinishedAt'>>>;
 
 export const fabricsAtCutting = (fabric: CuttingFabricBalance[]): CuttingFabrics =>
   Object.fromEntries(fabric.filter((f) => f.received > 0).map((f) => [f.item, f]));
@@ -357,6 +357,12 @@ export const cuttingFieldOrder = (e: CuttingFormErrors, v: CuttingFormValues, pa
   }
   return e.form && parts[0] ? firstBox(parts[0]) : null;
 };
+
+/** The same number in every box of these parts, one box per size. '' empties them. Boxes of other parts stay as they are. */
+export const fillCut = (cut: CuttingFormValues['cut'], parts: Part[], sizes: Size[], value: string): CuttingFormValues['cut'] => ({
+  ...cut,
+  ...Object.fromEntries(parts.flatMap((p) => partSizes(p, sizes).map((s) => [cutKey(p, s), value]))),
+});
 
 /** Input id of a fabric's "meters used" box ("Top Lining" → meters-Top-Lining). */
 export const metersInputId = (fabric: Fabric): string => `meters-${fabricKey(fabric)}`;

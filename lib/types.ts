@@ -42,6 +42,7 @@ export interface User {
 
 /** Row of GET /products */
 export interface ProductSummary {
+  productName?: string | null;
   productId: number;
   productCode: string;
   imageUrl: string | null;
@@ -81,10 +82,16 @@ export interface Bundle {
   rejectedPieces?: number;
   /** Already sent to Cutting, in the bundle's unit. */
   sentToCutting?: number;
-  /** received − rejected − sent to Cutting: the most that can still be sent. */
+  /** received − rejected − sent to Cutting − put in stock: the most that can still be sent. */
   availableQuantity?: number;
   /** Bundles in meters; null until someone sets it. */
   fabricWidth?: FabricWidth | null;
+  /** Put in stock from the store, in the bundle's unit. */
+  movedToStock?: number;
+  /** Put in stock when cutting of this fabric was finished. */
+  stockFromCutting?: number;
+  /** Set: no more sends to Cutting, receipts there or fabric used. */
+  cuttingFinishedAt?: string | null;
   bundleNumber: string | null;
   receivedMeters: number;
   rejectedMeters: number;
@@ -292,6 +299,8 @@ export interface HistoryEntry {
   editedBy?: string | null;
   workType?: WorkType | null;
   companyName?: string | null;
+  /** Raw material deliveries; "STOCK …" when it came from stock. Only when the backend sends it. */
+  bundleNumber?: string | null;
   /** Cutting → Stitching: every line of one handover has the same id. */
   handoverId?: string | null;
   /** Job Work: Embroidery, Handwork, … */
@@ -303,6 +312,7 @@ export interface HistoryEntry {
 }
 
 export interface ProductInfo {
+  productName?: string | null;
   /** Garment category of the Top / Bottom; null until chosen. Missing from an older backend. */
   topCategory?: ProductCategory | null;
   bottomCategory?: ProductCategory | null;
@@ -335,6 +345,8 @@ export interface ProductChanges {
   /** 1–100, required when hasKali. */
   kaliPerTop?: number;
   sizes?: Size[];
+  /** null clears it. */
+  productName?: string | null;
   /** A category code; null clears it. */
   topCategory?: string | null;
   bottomCategory?: string | null;
@@ -513,6 +525,8 @@ export interface CuttingFabricBalance {
   /** Accepted by Cutting. */
   received: number;
   notYetReceived: number;
+  /** Set: its leftover went to stock, and no more fabric used can be recorded. Only when the backend sends it. */
+  cuttingFinishedAt?: string | null;
 }
 
 /** One receipt in GET /cutting/:productCode */

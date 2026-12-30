@@ -16,6 +16,10 @@ describe('Kali on a product', () => {
     expect(validateProduct({ ...base, hasKali: true, kaliPerTop: '16' }, new Set()).data).toMatchObject({ hasKali: true, kaliPerTop: 16 });
     expect(validateProduct({ ...base, kaliPerTop: '16' }, new Set()).data?.kaliPerTop).toBeUndefined();
   });
+  it('trims the optional product name', () => {
+    expect(validateProduct({ ...base, productName: '  Floral set ' }, new Set()).data?.productName).toBe('Floral set');
+    expect(validateProduct(base, new Set()).data?.productName).toBe('');
+  });
   it('refuses Kali without a Top', () => {
     const r = validateProduct({ ...base, items: ['Bottom'], hasKali: true, kaliPerTop: '16' }, new Set());
     expect(r.errors?.kaliPerTop).toBe('Kali needs a Top');

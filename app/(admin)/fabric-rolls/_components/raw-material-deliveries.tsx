@@ -6,7 +6,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useApiData } from '@/hooks/use-api-data';
 import { api } from '@/lib/api';
-import { correctionPath, isDeliveryEntry } from '@/lib/corrections';
+import { correctionPath, isDeliveryEntry, isFromStock } from '@/lib/corrections';
 import { bundleUnit } from '@/lib/fabric';
 import { formatDateTime, formatQuantity } from '@/lib/format';
 import { t as tNow, useT } from '@/lib/i18n';
@@ -88,7 +88,10 @@ export const RawMaterialDeliveries = ({ productCode, bundles, headingId, canEdit
             {deliveries.map((h) => (
               <TR key={h.id}>
                 <TD className="tabular whitespace-nowrap">{formatDateTime(h.at)}</TD>
-                <TD className="text-label">{h.item ? t(h.item) : '–'}</TD>
+                <TD className="text-label">
+                  {h.item ? t(h.item) : '–'}
+                  {isFromStock(h) && <p className="whitespace-nowrap text-caption font-normal text-ink-muted">{h.bundleNumber}</p>}
+                </TD>
                 <TD className="tabular whitespace-nowrap text-right">
                   {formatQuantity(quantityOf(h), unitOf(h))}
                   {h.reason && <p className="text-caption font-normal text-danger">{h.reason}</p>}
@@ -103,9 +106,12 @@ export const RawMaterialDeliveries = ({ productCode, bundles, headingId, canEdit
                 </TD>
                 {canEdit && (
                   <TD className="text-right">
-                    <IconButton label={t('Edit this entry')} onClick={() => openEdit(h)}>
-                      <Pencil size={16} strokeWidth={1.8} />
-                    </IconButton>
+                    {/* Given from stock: taken back there, not corrected here. */}
+                    {!isFromStock(h) && (
+                      <IconButton label={t('Edit this entry')} onClick={() => openEdit(h)}>
+                        <Pencil size={16} strokeWidth={1.8} />
+                      </IconButton>
+                    )}
                   </TD>
                 )}
               </TR>

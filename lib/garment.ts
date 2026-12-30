@@ -4,7 +4,8 @@ import { msg, type Msg } from './cutting';
  * Garment categories (Anarkali, Palazzo, …) with the average meters one piece takes: per fabric width for a Top,
  * one fixed value for a Bottom, whose fabric always has the same width.
  * Cutting shows from them how many pieces the fabric used stands for, and how many more the rest can make.
- * The backend does the sums; nothing is calculated here.
+ * The backend does the sums for the estimate. Only the Record cutting form divides by the average itself, because it
+ * asks about the meters Cutting has (`cuttingPlan`) or that are being typed (`piecesFrom`).
  */
 export type FabricWidth = 'LARGE' | 'SMALL';
 export const WIDTHS: FabricWidth[] = ['LARGE', 'SMALL'];
@@ -142,6 +143,8 @@ export interface FabricEstimate {
   atCuttingMeters: number | null;
   usedMeters: number | null;
   leftMeters: number | null;
+  /** Leftover put in stock: not part of `leftMeters` any more. */
+  stockMeters: number | null;
   average: number | null;
   piecesUsed: number | null;
   piecesLeft: number | null;
@@ -169,6 +172,7 @@ export const readEstimates = (raw: unknown): FabricEstimate[] =>
         atCuttingMeters: numberOrNull(e.receivedByCuttingMeters),
         usedMeters: numberOrNull(e.consumedMeters),
         leftMeters: numberOrNull(e.remainingMeters),
+        stockMeters: numberOrNull(e.inStockMeters),
         average: numberOrNull(e.averageConsumptionPerPiece),
         piecesUsed: numberOrNull(e.estimatedConsumedPieces),
         piecesLeft: numberOrNull(e.estimatedRemainingPieces),
@@ -191,4 +195,32 @@ export const estimateProblem = (e: FabricEstimate): Msg | null => {
   }
   if (e.status === 'OVER_CONSUMED') return msg('More fabric is recorded as used than was received. Check the fabric used.');
   return msg(e.message ?? 'No estimate can be made for this fabric.');
+};
+
+/** Whole pieces that `meters` make. The small extra keeps 7.2 / 2.4 at 3 (it is 2.9999… in JavaScript). */
+export const piecesFrom = (meters: number, average: number): number => Math.floor(meters / average + 1e-9);
+
+export interface CuttingPlan {
+  average: number;
+  /** From all the fabric Cutting received. */
+  pieces: number;
+  usedMeters: number;
+  /** Still with Cutting. */
+  leftMeters: number;
+  piecesLeft: number;
+}
+
+/** About how many pieces the fabric Cutting received makes. null when there is no estimate (`estimateProblem` says why). */
+export const cuttingPlan = (e: FabricEstimate, receivedAtCutting: number): CuttingPlan | null => {
+  if (estimateProblem(e) || !e.average) return null;
+  const usedMeters = e.usedMeters ?? 0;
+  // Never more than the backend counts as left: leftover that went to stock is not with Cutting any more.
+  const leftMeters = Math.max(0, Math.min(receivedAtCutting - usedMeters, e.leftMeters ?? Infinity));
+  return {
+    average: e.average,
+    pieces: piecesFrom(receivedAtCutting, e.average),
+    usedMeters,
+    leftMeters: Math.round(leftMeters * 100) / 100,
+    piecesLeft: piecesFrom(leftMeters, e.average),
+  };
 };

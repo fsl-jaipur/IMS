@@ -14,6 +14,7 @@ import {
   cutKey,
   cuttingFieldOrder,
   emptyCuttingForm,
+  fillCut,
   metersInputId,
   partHasSize,
   partInputId,
@@ -25,7 +26,8 @@ import {
   type CuttingFormValues,
   type RejectPartLine,
 } from '@/lib/cutting';
-import { formatQuantity } from '@/lib/format';
+import { formatMeters, formatNumber, formatQuantity } from '@/lib/format';
+import { cuttingPlan, estimateProblem, piecesFrom, type FabricEstimate } from '@/lib/garment';
 import { useT } from '@/lib/i18n';
 import type { Fabric, Item, Part, Size } from '@/lib/types';
 import { newRequestKey, tm } from './msg';
@@ -41,6 +43,8 @@ interface RecordCuttingDrawerProps {
   parts: Part[];
   /** The sizes the product comes in, in order. */
   sizes: Size[];
+  /** Average meters per piece of the Top and Bottom, for fabric in meters. */
+  estimates: FabricEstimate[];
   /** Fabrics sent to Cutting but not received there yet: they can't be cut until Cutting receives them. */
   notReceived?: Fabric[];
   /** Kali pieces per Top set (0 when the product has no Kali). */
@@ -49,11 +53,100 @@ interface RecordCuttingDrawerProps {
   onSaved: (pieces: { cut: number; rejected: number }) => void;
 }
 
+/** Meters as somebody is typing them; null while it is not a number yet. */
+const typedMeters = (raw: string | undefined): number | null => (raw && Number(raw) > 0 ? Number(raw) : null);
+
+/** About how many pieces the fabric in Cutting makes, or why nobody can say. */
+const PlanNote = ({ estimate, received }: { estimate: FabricEstimate; received: number }) => {
+  const t = useT();
+  const plan = cuttingPlan(estimate, received);
+  if (!plan) return <p className="mb-3 rounded-md bg-warning-50 px-3 py-2 text-caption text-ink">{tm(t, estimateProblem(estimate) ?? undefined)}</p>;
+  const pcs = (n: number) => formatQuantity(n, 'PIECES');
+  return (
+    <div className="mb-3 rounded-md bg-fabric-50 px-3 py-2">
+      <p className="tabular text-label text-ink">{t('{m} makes about {n}', { m: formatMeters(received), n: pcs(plan.pieces) })}</p>
+      <p className="tabular text-caption font-normal text-ink-muted">
+        {t('{m} for one piece', { m: formatMeters(plan.average, 3) })}
+        {plan.usedMeters > 0 && ` · ${t('{used} used, {left} left: about {n} more', { used: formatMeters(plan.usedMeters), left: formatMeters(plan.leftMeters), n: pcs(plan.piecesLeft) })}`}
+      </p>
+    </div>
+  );
+};
+
+interface FillAllProps {
+  item: Item;
+  /** Sizes the number goes into. */
+  sizeCount: number;
+  /** About how many more the fabric makes; null when nobody can say. */
+  piecesLeft: number | null;
+  /** Some box of this item has a number. */
+  filled: boolean;
+  onFill: (value: string) => void;
+}
+
+/** One number for every part and size of an item. The boxes can still be changed one by one. */
+const FillAll = ({ item, sizeCount, piecesLeft, filled, onFill }: FillAllProps) => {
+  const t = useT();
+  const [value, setValue] = useState('');
+  const n = Number(value);
+  const total = n * sizeCount;
+  const tooMany = piecesLeft !== null && total > piecesLeft;
+  const id = `fill-${item}`;
+  return (
+    <div className="mb-3">
+      <label htmlFor={id} className="mb-1.5 block text-label text-ink">
+        {t('Same number in every box')} <span className="font-normal text-ink-muted">({t('optional')})</span>
+      </label>
+      <div className="flex items-center gap-2">
+        <Input
+          id={id}
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={6}
+          placeholder={t('e.g. {n}', { n: 20 })}
+          className="tabular !w-24 text-center"
+          value={value}
+          aria-describedby={n > 0 ? `${id}-help` : undefined}
+          onChange={(e) => setValue(e.target.value.replace(/\D/g, ''))}
+          onKeyDown={(e) => {
+            // Enter would save the whole form.
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            if (n > 0) onFill(String(n));
+          }}
+        />
+        <Button size="sm" disabled={n <= 0} aria-label={t('Fill all {item} boxes', { item: t(item) })} onClick={() => onFill(String(n))}>
+          {t('Fill all')}
+        </Button>
+        {filled && (
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={t('Empty all {item} boxes', { item: t(item) })}
+            onClick={() => {
+              setValue('');
+              onFill('');
+            }}
+          >
+            {t('Empty')}
+          </Button>
+        )}
+      </div>
+      {n > 0 && (
+        <p id={`${id}-help`} className={cn('tabular mt-1.5 text-caption', tooMany ? 'text-warning' : 'font-normal text-ink-muted')}>
+          {t('{n} × {sizes} sizes = {total} {item}', { n: formatNumber(n), sizes: sizeCount, total: formatNumber(total), item: t(item) })}
+          {tooMany && ` · ${t('the fabric left makes only about {n}', { n: formatNumber(piecesLeft) })}`}
+        </p>
+      )}
+    </div>
+  );
+};
+
 let nextRejectId = 1;
 const newReject = (): RejectPartLine => ({ id: nextRejectId++, part: '', size: '', qty: '', reason: '' });
 
 /** Record one cutting session: good pieces per part and size, fabric used, and rejected pieces with reasons. */
-export const RecordCuttingDrawer = ({ open, productCode, fabrics, items, parts, sizes, notReceived = [], kaliPerTop = 0, onClose, onSaved }: RecordCuttingDrawerProps) => {
+export const RecordCuttingDrawer = ({ open, productCode, fabrics, estimates, items, parts, sizes, notReceived = [], kaliPerTop = 0, onClose, onSaved }: RecordCuttingDrawerProps) => {
   const t = useT();
   const [values, setValues] = useState<CuttingFormValues>(emptyCuttingForm);
   const [errors, setErrors] = useState<CuttingFormErrors>({});
@@ -145,8 +238,10 @@ export const RecordCuttingDrawer = ({ open, productCode, fabrics, items, parts, 
           // Fabric used: the component's own bundle, then its lining fabric (cut with the same set).
           const lining = FABRICS.find((f) => LINING_OF[f] === item);
           const inMeters = ([item, lining].filter(Boolean) as Fabric[]).filter((f) => fabrics[f]?.unit === 'METERS');
+          const estimate = fabric?.unit === 'METERS' ? estimates.find((e) => e.item === item) : undefined;
+          const closed = inMeters.filter((f) => fabrics[f]?.cuttingFinishedAt);
           return (
-            <fieldset key={item} className="rounded-lg border border-border p-4" aria-describedby={itemError ? `item-${item}-error` : undefined}>
+            <fieldset key={item} className="min-w-0 rounded-lg border border-border p-4" aria-describedby={itemError ? `item-${item}-error` : undefined}>
               <legend className="flex flex-wrap items-center gap-2 px-1 text-heading text-ink">
                 {t(item)}
                 {fabric ? (
@@ -170,6 +265,16 @@ export const RecordCuttingDrawer = ({ open, productCode, fabrics, items, parts, 
                 </p>
               ) : (
                 <>
+                  {estimate && <PlanNote estimate={estimate} received={fabric.received} />}
+                  {itemHasSize(item) && sizes.length > 0 && (
+                    <FillAll
+                      item={item}
+                      sizeCount={sizes.length}
+                      piecesLeft={estimate ? (cuttingPlan(estimate, fabric.received)?.piecesLeft ?? null) : null}
+                      filled={own.some((p) => partSizes(p, sizes).some((s) => values.cut[cutKey(p, s)]))}
+                      onFill={(v) => change({ ...values, cut: fillCut(values.cut, own, sizes, v) })}
+                    />
+                  )}
                   <p className="mb-1.5 text-label text-ink">{t('Good pieces cut')}</p>
                   {/* One row per part, one column per size. A Dupatta has a single box. */}
                   <div className="overflow-x-auto">
@@ -227,18 +332,31 @@ export const RecordCuttingDrawer = ({ open, productCode, fabrics, items, parts, 
                     </p>
                   )}
                   {/* Meters used only make sense for material counted in meters. */}
-                  {inMeters.length > 0 && (
+                  {closed.map((f) => (
+                    <p key={f} className="mt-3 text-caption text-ink-muted">
+                      {t('Cutting of {item} is finished, so no more fabric used can be recorded.', { item: t(f) })}
+                    </p>
+                  ))}
+                  {inMeters.length > closed.length && (
                     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {inMeters.map((f) => {
+                      {inMeters.filter((f) => !closed.includes(f)).map((f) => {
                         const id = metersInputId(f);
                         const metersError = tm(t, errors.meters?.[f]);
+                        const typed = f === item && estimate?.average ? typedMeters(values.meters[f]) : null;
                         return (
                           <Field
                             key={f}
                             id={id}
                             label={LINING_OF[f] ? t('Lining fabric used (m)') : t('Fabric used (m)')}
                             optional
-                            help={t('Taken off the {fabric} bundle.', { fabric: t(f) })}
+                            help={
+                              <>
+                                {t('Taken off the {fabric} bundle.', { fabric: t(f) })}
+                                {typed !== null && (
+                                  <span className="tabular block text-ink">{t('Enough for about {n}', { n: formatQuantity(piecesFrom(typed, estimate!.average!), 'PIECES') })}</span>
+                                )}
+                              </>
+                            }
                             error={metersError}
                           >
                             <Input

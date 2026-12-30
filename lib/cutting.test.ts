@@ -10,7 +10,7 @@ import {
   shortParts,
   validateCutting,
   validateQtyLines,
-  type CuttingFormValues,
+  type CuttingFormValues, fillCut
 } from './cutting';
 import type { CuttingPart } from './types';
 
@@ -308,5 +308,14 @@ describe('validateQtyLines', () => {
       { item: 'Top', qty: 2 },
       { item: 'Top', size: 'M', qty: 5 },
     ]);
+  });
+});
+
+describe('fillCut', () => {
+  it('puts one number in every size of the given parts and leaves the others alone', () => {
+    const before = { [cutKey('Bottom', 'M')]: '5', [cutKey('Front', 'M')]: '1' };
+    const after = fillCut(before, ['Front', 'Kali'], ['M', 'L'], '20');
+    expect(after).toEqual({ [cutKey('Bottom', 'M')]: '5', ...Object.fromEntries((['Front', 'Kali'] as const).flatMap((p) => ['M', 'L'].map((s) => [cutKey(p, s), '20']))) });
+    expect(fillCut(after, ['Front'], ['M'], '')[cutKey('Front', 'M')]).toBe('');
   });
 });

@@ -44,10 +44,12 @@ interface ComponentsFieldProps {
   kaliError?: string;
   /** null while they load, or when the backend does not have them. */
   categories?: GarmentCategory[] | null;
+  /** Why the categories could not be loaded, so the dropdown is not just missing. */
+  categoriesError?: string | null;
 }
 
 /** Top / Bottom / Dupatta, with "With lining" under Top and Bottom. At least one is needed. */
-export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lockedItems = {}, lockedLining = {}, lockedKali, kaliError, categories }: ComponentsFieldProps) => {
+export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lockedItems = {}, lockedLining = {}, lockedKali, kaliError, categories, categoriesError }: ComponentsFieldProps) => {
   const t = useT();
 
   const toggleItem = (item: Item, on: boolean) => {
@@ -90,7 +92,13 @@ export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lo
                 aria-invalid={Boolean(error) || undefined}
                 onChange={(e) => toggleItem(item, e.target.checked)}
               />
-              {lined && on && categories && (
+              {lined === 'Top' && !categories && categoriesError && (
+                <p role="alert" className="ml-6 mt-2 text-caption text-danger">
+                  {t('Could not load garment categories')}: {categoriesError}
+                </p>
+              )}
+              {/* Always there, like lining and Kali, so nobody has to find it by ticking. */}
+              {lined && categories && (
                 <div className="ml-6 mt-2 max-w-xs">
                   <label htmlFor={`${idPrefix}-category-${lined}`} className="mb-1 block text-label text-ink">
                     {t('{item} category', { item: t(lined) })}
@@ -98,7 +106,7 @@ export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lo
                   <Select
                     id={`${idPrefix}-category-${lined}`}
                     value={value[CATEGORY_KEY[lined]]}
-                    disabled={disabled}
+                    disabled={disabled || !on}
                     aria-describedby={`${idPrefix}-category-${lined}-help`}
                     onChange={(e) => onChange({ ...value, [CATEGORY_KEY[lined]]: e.target.value })}
                   >
@@ -110,7 +118,7 @@ export const ComponentsField = ({ idPrefix, value, onChange, error, disabled, lo
                     ))}
                   </Select>
                   <p id={`${idPrefix}-category-${lined}-help`} className="mt-1 text-caption font-normal text-ink-muted">
-                    {t('Cutting uses it to estimate how many pieces the fabric makes.')}
+                    {on ? t('Cutting uses it to estimate how many pieces the fabric makes.') : t('Tick {item} first.', { item: t(lined) })}
                   </p>
                 </div>
               )}

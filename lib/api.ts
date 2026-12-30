@@ -8,6 +8,17 @@ import { readCategories, type CategoryBody, type FabricWidth, type GarmentCatego
 import { readSendTo } from './moves';
 import { readRejections, type RejectionEntry } from './renewals';
 import { fileNameOf, readReport } from './reports';
+import {
+  readProductStock,
+  readStockEntry,
+  readStockPage,
+  type LeftoverSource,
+  type ProductStock,
+  type PurchaseBody,
+  type StockEntryDetail,
+  type StockFilters,
+  type StockPage,
+} from './stock';
 import { serverMessage, translate, type Lang } from './i18n';
 import { currentLang } from './i18n/current-lang';
 import type {
@@ -150,8 +161,9 @@ const get = <T>(path: string) => request<T>('GET', path);
 const post = <T>(path: string, body?: Body, headers?: Record<string, string>) => request<T>('POST', path, body, headers);
 const patch = <T>(path: string, body: Body) => request<T>('PATCH', path, body);
 const put = <T>(path: string, body: Body) => request<T>('PUT', path, body);
-const del = <T>(path: string) => request<T>('DELETE', path);
+const del = <T>(path: string, body?: Body) => request<T>('DELETE', path, body);
 const enc = encodeURIComponent;
+const STOCK_UNREADABLE = 'The server sent stock this app cannot read.';
 /** The backend's largest page for GET /products. */
 const PRODUCTS_PAGE_SIZE = 100;
 
@@ -238,7 +250,7 @@ export const api = {
     lining: { hasTopLining: boolean; hasBottomLining: boolean },
     sizes: Size[],
     kali: { hasKali: boolean; kaliPerTop?: number } = { hasKali: false },
-    categories: { topCategory?: string; bottomCategory?: string } = {},
+    extra: { topCategory?: string; bottomCategory?: string; productName?: string } = {},
   ) => {
     const form = new FormData();
     form.append('productCode', productCode);
@@ -251,8 +263,9 @@ export const api = {
     form.append('hasBottomLining', String(lining.hasBottomLining));
     form.append('hasKali', String(kali.hasKali));
     if (kali.hasKali && kali.kaliPerTop) form.append('kaliPerTop', String(kali.kaliPerTop));
-    if (categories.topCategory) form.append('topCategory', categories.topCategory);
-    if (categories.bottomCategory) form.append('bottomCategory', categories.bottomCategory);
+    if (extra.topCategory) form.append('topCategory', extra.topCategory);
+    if (extra.bottomCategory) form.append('bottomCategory', extra.bottomCategory);
+    if (extra.productName) form.append('productName', extra.productName);
     form.append('sizes', JSON.stringify(sizes));
     return post<{ product: ProductSummary }>('/products', form);
   },
@@ -483,6 +496,57 @@ export const api = {
   /** Admin only. Takes the full new state; null leaves an average without a value. */
   updateGarmentCategory: (categoryId: number, sortOrder: number, { name, isActive, averages }: CategoryBody) =>
     put<unknown>(`/garment-categories/${categoryId}`, { name, sortOrder, isActive, ...averages }),
+
+  /* stock of leftover and purchased fabric (Admin and Account manager) */
+  /** Every entry that matches the filters, newest first. null when the backend has no stock yet. */
+  stock: async (f: StockFilters): Promise<StockPage | null> => {
+    const page = async (n: number) => {
+      const q = new URLSearchParams({ page: String(n), pageSize: String(PRODUCTS_PAGE_SIZE) });
+      if (f.search) q.set('search', f.search);
+      if (f.item) q.set('materialType', f.item);
+      if (f.source) q.set('source', f.source);
+      if (f.withUsed) q.set('includeUsed', 'true');
+      const r = readStockPage(await get<unknown>(`/stock?${q.toString()}`));
+      if (!r) throw new ApiError(0, STOCK_UNREADABLE);
+      return r;
+    };
+    try {
+      const first = await page(1);
+      const pages = Math.ceil(first.total / PRODUCTS_PAGE_SIZE);
+      const rest = await Promise.all(Array.from({ length: Math.max(0, pages - 1) }, (_, i) => page(i + 2)));
+      return { ...first, entries: [first, ...rest].flatMap((p) => p.entries) };
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }
+  },
+  /** One product: its stock per fabric, what can still go to stock, and what it gave away. */
+  productStock: async (productCode: string): Promise<ProductStock> => {
+    const r = readProductStock(await get<unknown>(`/stock/${enc(productCode)}`));
+    if (!r) throw new ApiError(0, STOCK_UNREADABLE);
+    return r;
+  },
+  /** CUTTING finishes cutting of that fabric. Leave `quantity` out for meters: the backend works out the rest. */
+  addToStock: (productCode: string, body: { materialType: Fabric; source: LeftoverSource; quantity?: number; note?: string }, requestKey: string) =>
+    post<unknown>(`/stock/${enc(productCode)}/entries`, body, { 'Idempotency-Key': requestKey }),
+  /** Purchased fabric, without a product. */
+  addPurchase: (body: PurchaseBody, requestKey: string) => post<unknown>('/stock/entries', { ...body }, { 'Idempotency-Key': requestKey }),
+  /** One entry, and the products that got fabric from it. */
+  stockEntry: async (stockEntryId: number): Promise<StockEntryDetail> => {
+    const r = readStockEntry(await get<unknown>(`/stock/entries/${stockEntryId}`));
+    if (!r) throw new ApiError(0, STOCK_UNREADABLE);
+    return r;
+  },
+  /** Back to the store, or cutting opens again; a purchase is deleted. Refused once some of it was given away. */
+  cancelStockEntry: (stockEntryId: number) => del<unknown>(`/stock/entries/${stockEntryId}`),
+  /** The other product gets it as a delivery. The oldest stock goes first. */
+  giveStock: (productCode: string, body: { targetProductCode: string; materialType: Fabric; quantity: number; note?: string }, requestKey: string) =>
+    post<unknown>(`/stock/${enc(productCode)}/allocations`, body, { 'Idempotency-Key': requestKey }),
+  /** The same from one entry only: purchased fabric has no product to give it from. */
+  giveStockEntry: (stockEntryId: number, body: { targetProductCode: string; quantity: number; note?: string }, requestKey: string) =>
+    post<unknown>(`/stock/entries/${stockEntryId}/allocations`, body, { 'Idempotency-Key': requestKey }),
+  /** Takes given stock back. Refused (409) once it left the other product's store. */
+  cancelGift: (allocationId: string, reason: string) => del<unknown>(`/stock/allocations/${enc(allocationId)}`, reason ? { reason } : undefined),
 
   /* dashboard */
   overview: (productCode?: string | null) =>

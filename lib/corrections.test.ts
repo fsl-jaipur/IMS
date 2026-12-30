@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkCorrection, correctionBody, correctionPath, historyCorrection, isDeliveryEntry } from './corrections';
+import { checkCorrection, correctionBody, correctionPath, historyCorrection, isDeliveryEntry, isFromStock } from './corrections';
 
 describe('correctionPath', () => {
   it('builds the PUT for each kind of entry, on the department\'s own API', () => {
@@ -70,10 +70,16 @@ describe('checkCorrection', () => {
   });
 });
 
+describe('isFromStock', () => {
+  it('knows a delivery from stock by its bundle number', () => {
+    expect(['STOCK LC1613', 'STOCK NEW-12', 'B-101', 'STOCKHOLM-1', null, undefined].map((bundleNumber) => isFromStock({ bundleNumber }))).toEqual([true, true, false, false, false, false]);
+  });
+});
+
 describe('isDeliveryEntry', () => {
-  it('keeps deliveries and rejected fabric, not sends to Cutting', () => {
+  it('keeps deliveries and rejected fabric, not sends to Cutting or stock', () => {
     expect(isDeliveryEntry({ action: 'RAW_MATERIAL' })).toBe(true);
     expect(isDeliveryEntry({ action: 'REJECT' })).toBe(true);
-    expect(isDeliveryEntry({ action: 'SEND_TO_CUTTING' })).toBe(false);
+    for (const action of ['SEND_TO_CUTTING', 'STOCK_IN', 'STOCK_OUT', 'STOCK_CANCEL']) expect(isDeliveryEntry({ action })).toBe(false);
   });
 });

@@ -101,6 +101,10 @@ export const checkCorrection = (raw: string, decimals: boolean, noZero = false):
 };
 
 /**
- * Deliveries (and rejected fabric) in the raw material history. Sends to Cutting are listed on their own.
+ * Deliveries (and rejected fabric) in the raw material history. Sends to Cutting are listed on their own, and
+ * stock (STOCK_IN, STOCK_OUT, STOCK_CANCEL) is on the Stock page: neither is corrected as a delivery.
  */
-export const isDeliveryEntry = (h: Pick<HistoryEntry, 'action'>): boolean => h.action !== 'SEND_TO_CUTTING';
+export const isDeliveryEntry = (h: Pick<HistoryEntry, 'action'>): boolean => h.action !== 'SEND_TO_CUTTING' && !h.action.startsWith('STOCK_');
+
+/** Fabric given from stock: it is taken back on the Stock page, and the backend refuses to correct it as a delivery. */
+export const isFromStock = (h: Pick<HistoryEntry, 'bundleNumber'>): boolean => /^STOCK\b/i.test(h.bundleNumber ?? '');

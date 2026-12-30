@@ -14,6 +14,7 @@ import { sortSizes } from '@/lib/products';
 import type { ProductSummary } from '@/lib/types';
 import { ComponentsField, SizesField, type ComponentsValue } from './product-fields';
 import {
+  MAX_NAME,
   PRODUCT_FIELD_ORDER,
   emptyProductForm,
   validateProduct,
@@ -27,6 +28,7 @@ interface ProductDrawerProps {
   takenCodes: Set<string>;
   /** null when the backend does not have them. */
   categories: GarmentCategory[] | null;
+  categoriesError: string | null;
   onClose: () => void;
   onSaved: (product: ProductSummary) => void;
 }
@@ -44,7 +46,7 @@ const focusField = (key: keyof ProductFormErrors) =>
   (key === 'sizes' ? document.querySelector<HTMLElement>('[id^="product-size-"]') : document.getElementById(FIELD_ID[key]))?.focus();
 
 /** Register a product: Product ID, photo (uploaded to Cloudinary by the backend), components and sizes. */
-export const ProductDrawer = ({ open, takenCodes, categories, onClose, onSaved }: ProductDrawerProps) => {
+export const ProductDrawer = ({ open, takenCodes, categories, categoriesError, onClose, onSaved }: ProductDrawerProps) => {
   const [values, setValues] = useState<ProductFormValues>(emptyProductForm);
   const [errors, setErrors] = useState<ProductFormErrors>({});
   // Raw error, turned into text at render time so it follows the language toggle.
@@ -102,8 +104,8 @@ export const ProductDrawer = ({ open, takenCodes, categories, onClose, onSaved }
 
     setSaving(true);
     try {
-      const { productCode, image, items, hasTopLining, hasBottomLining, hasKali, kaliPerTop, topCategory, bottomCategory, sizes } = result.data;
-      const { product } = await api.createProduct(productCode, image, items, { hasTopLining, hasBottomLining }, sizes, { hasKali, kaliPerTop }, { topCategory, bottomCategory });
+      const { productCode, productName, image, items, hasTopLining, hasBottomLining, hasKali, kaliPerTop, topCategory, bottomCategory, sizes } = result.data;
+      const { product } = await api.createProduct(productCode, image, items, { hasTopLining, hasBottomLining }, sizes, { hasKali, kaliPerTop }, { topCategory, bottomCategory, productName });
       onSaved({ ...product, totalCut: 0, totalRejected: 0, packedReady: 0 });
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -155,6 +157,17 @@ export const ProductDrawer = ({ open, takenCodes, categories, onClose, onSaved }
           />
         </Field>
 
+        <Field id="product-name" label={t('Product name')} optional>
+          <Input
+            id="product-name"
+            value={values.productName}
+            autoComplete="off"
+            placeholder={t('e.g. Floral Anarkali Set')}
+            maxLength={MAX_NAME}
+            onChange={(e) => update('productName', e.target.value)}
+          />
+        </Field>
+
         <Field id="product-image" label={t('Product photo')} required error={err(errors.image)}>
           <ImagePicker
             id="product-image"
@@ -177,6 +190,7 @@ export const ProductDrawer = ({ open, takenCodes, categories, onClose, onSaved }
             bottomCategory: values.bottomCategory,
           }}
           categories={categories}
+          categoriesError={categoriesError}
           onChange={setComponents}
           error={err(errors.items)}
           kaliError={err(errors.kaliPerTop)}

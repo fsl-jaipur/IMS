@@ -57,7 +57,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 export const ROLE_HELP: Record<Role, string> = {
   ADMIN: 'Full access: dashboard, products, logins and every department.',
-  ACCOUNT_MANAGER: 'Registers products, receives raw material and sends it to Cutting.',
+  ACCOUNT_MANAGER: 'Registers products, receives raw material, sends it to Cutting and looks after the stock.',
   CUTTING_MANAGER: 'Records the parts cut, rejections, and sends complete sets to Stitching.',
   STITCHING_MANAGER: 'Receives cut sets, gives them to tailors by size and sends them to Job Work.',
   JOB_WORK_MANAGER: 'Receives stitched pieces, records job work and sends them to Finishing.',
@@ -76,6 +76,8 @@ export const ROLE_STAGE: Partial<Record<Role, StageCode>> = {
 export const DASHBOARD_ROLES: Role[] = ['ADMIN'];
 /** Roles that can open the live stream (backend rule); others refresh by hand. */
 export const LIVE_ROLES: Role[] = ['ADMIN', 'ACCOUNT_MANAGER'];
+/** Roles that put leftover fabric in stock and give it to another product (backend rule). */
+export const STOCK_ROLES: Role[] = ['ADMIN', 'ACCOUNT_MANAGER'];
 /** Roles that can register products and upload images. */
 export const PRODUCT_EDIT_ROLES: Role[] = ['ADMIN', 'ACCOUNT_MANAGER'];
 

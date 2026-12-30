@@ -54,6 +54,7 @@ const EXACT: Record<string, string> = {
   'Only full sets can go to Stitching: 1 Top + 1 Bottom of the same size + 1 Dupatta.': 'सिर्फ़ पूरे सेट स्टिचिंग में जा सकते हैं: एक ही साइज़ का 1 टॉप + 1 बॉटम + 1 दुपट्टा।',
   'The server sent job work types this app cannot read.': 'सर्वर से आए काम के टाइप यह ऐप पढ़ नहीं सका।',
   'The server sent a report this app cannot read.': 'सर्वर से आई रिपोर्ट यह ऐप पढ़ नहीं सका।',
+  'The server sent stock this app cannot read.': 'सर्वर से आया स्टॉक यह ऐप पढ़ नहीं सका।',
   'The server sent garment categories this app cannot read.': 'सर्वर से आई गारमेंट कैटेगरी यह ऐप पढ़ नहीं सका।',
   'The server sent rejected pieces this app cannot read.': 'सर्वर से आए रिजेक्ट पीस यह ऐप पढ़ नहीं सका।',
   'The server sent set numbers this app cannot read.': 'सर्वर से आए सेट के नंबर यह ऐप पढ़ नहीं सका।',
@@ -112,6 +113,17 @@ const STAGE_HI: Record<string, string> = {
   finishing: 'फ़िनिशिंग',
 };
 
+const FABRIC_HI: Record<string, string> = {
+  Top: 'टॉप',
+  Bottom: 'बॉटम',
+  Dupatta: 'दुपट्टा',
+  'Top Lining': 'टॉप लाइनिंग',
+  'Bottom Lining': 'बॉटम लाइनिंग',
+};
+const fabric = (name: string) => FABRIC_HI[name] ?? name;
+const UNIT_HI: Record<string, string> = { m: 'मी', meters: 'मीटर', pieces: 'पीस' };
+const unit = (name: string) => UNIT_HI[name] ?? name;
+
 const PATTERNS: [RegExp, (...m: string[]) => string][] = [
   [
     /^Cannot receive (\d+) pieces: the previous department has sent (\d+) and (\d+) were already received\.$/,
@@ -136,6 +148,21 @@ const PATTERNS: [RegExp, (...m: string[]) => string][] = [
   [
     /^Only the (.+) manager or an admin can do this\.$/,
     (stage) => `यह काम केवल ${STAGE_HI[stage] ?? stage} मैनेजर या एडमिन कर सकते हैं।`,
+  ],
+  // stock of leftover fabric
+  [/^Only ([\d.]+) (m|pieces) of (.+) are in stock for (.+)\.$/, (n, u, f, code) => `${code} का सिर्फ़ ${n} ${unit(u)} ${fabric(f)} स्टॉक में है।`],
+  [/^(\S+) has no (.+), so it cannot take .+ fabric\.$/, (code, f) => `${code} में ${fabric(f)} नहीं है, इसलिए वह ${fabric(f)} का कपड़ा नहीं ले सकता।`],
+  [
+    /^The (.+) fabric of (.+) is counted in (pieces|meters), but this stock is in (pieces|meters)\.$/,
+    (f, code, own, stock) => `${code} का ${fabric(f)} ${unit(own)} में गिना जाता है, लेकिन यह स्टॉक ${unit(stock)} में है।`,
+  ],
+  [
+    /^([\d.]+) (m|pieces) of (.+) were sent to Cutting and not yet received\. Receive them in Cutting first\.$/,
+    (n, u, f) => `${n} ${unit(u)} ${fabric(f)} कटिंग को भेजा गया है पर अभी रिसीव नहीं हुआ। पहले उसे कटिंग में रिसीव करें।`,
+  ],
+  [
+    /^Cutting of the (.+) fabric is finished and its leftover went to stock\. Cancel that stock entry to open it again\.$/,
+    (f) => `${fabric(f)} की कटिंग पूरी हो चुकी है और बचा हुआ कपड़ा स्टॉक में है। फिर से खोलने के लिए वह स्टॉक एंट्री कैंसिल करें।`,
   ],
   [/^Request failed \((\d+)\)\.$/, (n) => `अनुरोध असफल रहा (${n})।`],
 ];

@@ -46,6 +46,7 @@ after a refresh.
 | `/sizes`     | Admin                       | Sizes used from Cutting on: add a size (added after the others), hide or show one. A size with pieces still in production cannot be hidden. |
 | `/fabric-rolls` | Admin, Account manager   | Raw material (the Account manager's only department): fabric received, used in cutting and left, per product and per bundle (Top, Bottom, Dupatta), with "Running low" flags. **Receive fabric** records a delivery for one product: meters per bundle and a bundle number (rejections are recorded later, as pieces, in the departments). A second delivery of the same bundle adds to it. Updates by itself when Cutting uses fabric. |
 | `/products/categories` | Admin | Garment categories (Anarkali, Palazzo, …) with the average meters per piece (Top: for large and small width; Bottom: one value); add, change, switch off. Opened from Products. |
+| `/stock`     | Admin, Account manager      | Leftover fabric of every product and purchased fabric: put it in stock, give it to a product, take it back, or take it out again. |
 | `/production-orders` | everyone (record: Admin and that department's manager) | Departments, one tab each; every manager sees only their own department, with no tabs. The log of entries, with its edit buttons, is Admin only. Pick a product on the left. **Cutting**: fabric left per bundle; parts cut and complete sets (the part with the fewest pieces is marked); **Record cutting** (good pieces per part and size, fabric used, rejected pieces with a reason); **Send to Stitching** (full sets only, per size: the app works out the Tops, Bottoms and Dupattas and counts what is already there). **Stitching / Job Work**: **Receive pieces** (never more than the previous department sent), **Assign** them to a tailor / worker (a new worker can be added on the spot; Job Work may leave the worker empty), **Record work** per worker (finished + rejected with a reason), **Reject pieces** not given out, **Send on**. **Finishing**: receive, reject, **Mark finished & packed**, then **Form sets** (one of each item in the same size) and **Pack bundles** (one set of every size). Each tab shows totals, a table per item and size, and the latest entries. |
 | `/managers`  | Admin                       | Create logins (name, email, mobile, role, password), change roles, reset passwords, remove (deactivate) with Undo, give access again. |
 | `/reports`   | Admin                       | Ten reports made by the backend (raw material, production, rejections, workers, outsource) for a week, month, year or any dates, with the filters each report takes. Totals and tables on screen (the latest 500 entries); **Excel** and **PDF** download the full report. The report, dates and filters are kept in the link. |
@@ -72,8 +73,21 @@ has Raw material and Products (without the other departments' numbers).
 
 - Cutting shows about how many pieces the Top and Bottom fabric used stands for, and how many more the rest makes. The backend calculates it (`fabricEstimates` in `GET /cutting/{code}`); the app only shows it (`lib/garment.ts`).
 - It needs the product's category (product form), the average (Garment categories) and, for a Top, the fabric width (Receive fabric, or the product's details). A Bottom has one fixed average and no width; the backend refuses a width on any fabric but the Top. When one is missing, the card says which and who sets it.
+- **Record cutting** shows the same average at the top of Top and Bottom: how many pieces the received meters make, and how many the rest still makes. Typing "Fabric used" shows the pieces for those meters.
+- **Fill all** there puts one number in every part and size of the Top or Bottom. It is per size, so the form shows the total (20 × 3 sizes = 60).
 - Fabric counted in pieces, Dupatta and lining fabric get no estimate.
 - All of it is hidden until the backend has `GET /garment-categories`.
+
+## Stock of fabric
+
+- Fabric goes in from the raw material store (any quantity still there), or when cutting of a fabric is **finished**: all meters Cutting received and did not use, or the pieces somebody counted. That fabric is then closed in Cutting (`lib/stock.ts`).
+- Purchased fabric (source `DIRECT`) goes in without a product. It is called `NEW-<entry no.>` and is given from that one entry.
+- Giving stock to another product adds a normal delivery there (bundle number `STOCK <product>`). The oldest stock goes first. The other product must take that fabric, in the same unit and, for a Top, the same width; the backend checks it.
+- A gift can be taken back while the fabric is still in the other product's store; the backend says so (`canCancel`). An entry can be taken out again only while none of it is given away.
+- A delivery from stock has no Edit button in the raw material log. The app knows it by `bundleNumber` (`STOCK …`) on the history row (`isFromStock`).
+- Finishing with too little fabric used recorded puts too much in stock, so the form shows both numbers first.
+- "Cutting finished" on the Cutting page needs `cuttingFinishedAt` in the fabric rows of `GET /cutting/{code}`; without it the backend's message explains why an entry is refused.
+- `STOCK_IN`, `STOCK_OUT` and `STOCK_CANCEL` in the raw material history are not deliveries and are left out of that list.
 
 ## Sending pieces and renewing rejected ones
 
@@ -138,6 +152,8 @@ Write what people say in the factory, in Hindi letters. Do not use book Hindi. T
 | Rejected | रिजेक्ट | अस्वीकृत |
 | Active | एक्टिव | सक्रिय |
 | Category | कैटेगरी | श्रेणी |
+| Stock | स्टॉक | भंडार |
+| Purchased | खरीदा हुआ | क्रय |
 | Average | एवरेज | औसत |
 | Estimate | अंदाज़ा | अनुमान |
 | Large / Small width (fabric) | बड़ी चौड़ाई / छोटी चौड़ाई | बड़ा पना / छोटा पना |

@@ -49,7 +49,10 @@ export const CuttingMaterialCard = ({ fabrics, balances }: CuttingMaterialCardPr
           const bal = balances[f];
           return (
             <li key={f} className="min-w-0">
-              <p className="text-label text-ink">{t(f)}</p>
+              <p className="flex flex-wrap items-center gap-2 text-label text-ink">
+                {t(f)}
+                {bal?.cuttingFinishedAt && <Badge tone="ok">{t('Cutting finished')}</Badge>}
+              </p>
               {LINING_OF[f] && <p className="text-caption text-ink-muted">{t('Cut with the {item} set', { item: t(LINING_OF[f]!) })}</p>}
               {bal && bal.sent > 0 ? (
                 <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-caption">

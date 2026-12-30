@@ -25,6 +25,7 @@ export const FabricEstimateCard = ({ estimates }: { estimates: FabricEstimate[] 
             // The estimate also counts fabric that is still in the store.
             [t('Of that, with Cutting'), e.atCuttingMeters === null || e.atCuttingMeters === e.receivedMeters ? null : formatMeters(e.atCuttingMeters)],
             [t('Meters used'), e.usedMeters === null ? null : formatMeters(e.usedMeters)],
+            [t('Put in stock before'), e.stockMeters ? formatMeters(e.stockMeters) : null],
             [t('Meters left'), e.leftMeters === null ? null : formatMeters(e.leftMeters)],
             [t('Average for one piece'), e.average === null ? null : perPiece(e.average)],
             [t('Left over after the last piece'), problem || e.spareMeters === null ? null : formatMeters(e.spareMeters)],

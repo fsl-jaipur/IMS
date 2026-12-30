@@ -25,6 +25,8 @@ import { Loader } from '@/components/ui/loader';
 type StatusFilter = 'All' | ProductStatus;
 const FILTERS: ProductStatus[] = ['Not cut yet', 'In production', 'Packed'];
 
+const matches = (p: ProductSummary, q: string) => !q || [p.productCode, p.productName ?? ''].some((x) => x.toLowerCase().includes(q));
+
 export const ProductsView = () => {
   const role = useAuthStore((s) => s.user?.role);
   const canEdit = !!role && PRODUCT_EDIT_ROLES.includes(role);
@@ -33,7 +35,7 @@ export const ProductsView = () => {
 
   const { data, error, loading, reload } = useApiData(() => api.listProducts(), []);
   // null until loaded, and when the backend does not have them: the forms then leave the category out.
-  const categories = useApiData(() => api.garmentCategories(), []).data;
+  const { data: categories, error: categoriesError } = useApiData(() => api.garmentCategories(), []);
   const router = useRouter();
   const [products, setProducts] = useState<ProductSummary[]>([]);
   useEffect(() => {
@@ -69,7 +71,7 @@ export const ProductsView = () => {
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return products.filter(
-      (p) => (status === 'All' || productStatus(p) === status) && (!q || p.productCode.toLowerCase().includes(q)),
+      (p) => (status === 'All' || productStatus(p) === status) && matches(p, q),
     );
   }, [products, query, status]);
 
@@ -89,8 +91,8 @@ export const ProductsView = () => {
   const handleImageChanged = (code: string, imageUrl: string) =>
     setProducts((list) => list.map((p) => (p.productCode === code ? { ...p, imageUrl } : p)));
 
-  const handleDetailsChanged = (code: string, items: Item[], sizes: Size[]) =>
-    setProducts((list) => list.map((p) => (p.productCode === code ? { ...p, items, sizes } : p)));
+  const handleDetailsChanged = (code: string, saved: { productName: string | null; items: Item[]; sizes: Size[] }) =>
+    setProducts((list) => list.map((p) => (p.productCode === code ? { ...p, ...saved } : p)));
 
   const restore = async (code: string) => {
     setRestoring(code);
@@ -136,8 +138,8 @@ export const ProductsView = () => {
               />
               <Input
                 type="search"
-                aria-label={t('Search products by Product ID')}
-                placeholder={t('Search Product ID')}
+                aria-label={t('Search by Product ID or name')}
+                placeholder={t('Product ID or name')}
                 className="w-full pl-9 sm:w-64"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
@@ -230,7 +232,7 @@ export const ProductsView = () => {
                 />
               ) : (
                 <ProductsTable
-                  products={(deleted.data?.products ?? []).filter((p) => !query.trim() || p.productCode.toLowerCase().includes(query.trim().toLowerCase()))}
+                  products={(deleted.data?.products ?? []).filter((p) => matches(p, query.trim().toLowerCase()))}
                   highlightCode={null}
                   restoring={restoring}
                   onRestore={(p) => void restore(p.productCode)}
@@ -269,6 +271,7 @@ export const ProductsView = () => {
 
       <ProductDrawer
         categories={categories}
+        categoriesError={categoriesError}
         key={addOpen.key}
         open={addOpen.open}
         takenCodes={takenCodes}
@@ -278,6 +281,7 @@ export const ProductsView = () => {
 
       <ProductDetailsDrawer
         categories={categories}
+        categoriesError={categoriesError}
         open={viewing !== null}
         productCode={viewing}
         canEdit={canEdit}

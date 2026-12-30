@@ -42,7 +42,7 @@ import { SendSetsDrawer } from './send-sets-drawer';
 import { CancelHandoverDrawer } from './cancel-handover-drawer';
 import { Loader } from '@/components/ui/loader';
 
-const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', CUTTING_RECEIVE: 'Material received', TRANSFER_CANCEL: 'Handover cancelled', RECEIVE: 'Received', REJECT_RETURNED: 'Rejected', RENEW: 'Renewed', RENEW_CANCEL: 'Renew cancelled' };
+const ACTION_LABEL: Record<string, string> = { CUT: 'Cut', REJECT: 'Rejected', TRANSFER: 'Sent to Stitching', CUTTING_RECEIVE: 'Material received', TRANSFER_CANCEL: 'Handover cancelled', RECEIVE: 'Received', REJECT_RETURNED: 'Rejected', RENEW: 'Renewed', RENEW_CANCEL: 'Renew cancelled', STOCK_IN: 'Leftover put in stock', STOCK_CANCEL: 'Taken out of stock' };
 /** Entries visible in the log before it scrolls. */
 const LOG_VISIBLE_ROWS = 5;
 /** Entries loaded: enough to hold every line of the handovers shown. */
@@ -510,6 +510,7 @@ export const CuttingView = () => {
                   open={drawer.kind === 'cut'}
                   productCode={current.productCode}
                   fabrics={received}
+                  estimates={current.estimates}
                   notReceived={notReceived}
                   kaliPerTop={current.kaliPerTop}
                   items={items}

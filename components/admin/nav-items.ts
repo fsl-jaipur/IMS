@@ -1,5 +1,5 @@
-import { ChartColumn, ClipboardList, LayoutDashboard, Shirt, Users, type LucideIcon } from 'lucide-react';
-import { DASHBOARD_ROLES, PRODUCT_EDIT_ROLES } from '@/lib/constants';
+import { Boxes, ChartColumn, ClipboardList, LayoutDashboard, Shirt, Users, type LucideIcon } from 'lucide-react';
+import { DASHBOARD_ROLES, PRODUCT_EDIT_ROLES, STOCK_ROLES } from '@/lib/constants';
 import type { Role } from '@/lib/types';
 
 export interface NavItem {
@@ -23,6 +23,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     title: 'Factory',
     items: [
       { href: '/production-orders', label: 'Departments', icon: ClipboardList },
+      { href: '/stock', label: 'Stock', icon: Boxes, roles: STOCK_ROLES },
       { href: '/reports', label: 'Reports', icon: ChartColumn, roles: DASHBOARD_ROLES },
     ],
   },

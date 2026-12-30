@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readCutting } from './cutting';
 import { emptyReceiveForm, validateReceive } from './fabric';
-import { categoryOptions, estimateProblem, readCategories, readEstimates, validateCategory, type CategoryForm } from './garment';
+import { categoryOptions, cuttingPlan, estimateProblem, piecesFrom, readCategories, readEstimates, validateCategory, type CategoryForm } from './garment';
 
 const cat = (over: object = {}) => ({ categoryId: '1', item: 'Top', code: 'ANARKALI', name: 'Anarkali', sortOrder: 1, isActive: true, largeWidthMeters: 2.5, smallWidthMeters: '3.000', productCount: 2, ...over });
 const bottomCat = (over: object = {}) => ({ categoryId: 7, item: 'Bottom', code: 'PALAZZO', name: 'Palazzo', sortOrder: 3, isActive: true, metersPerPiece: 1.3, productCount: 0, ...over });
@@ -87,5 +87,23 @@ describe('width of received fabric', () => {
       { item: 'Bottom', unit: 'METERS', quantity: 10 },
       { item: 'Dupatta', unit: 'METERS', quantity: 5 },
     ]);
+  });
+});
+
+describe('pieces from the fabric in Cutting', () => {
+  const estimate = (over: object = {}) =>
+    readEstimates([{ item: 'Top', status: 'OK', totalReceivedMeters: 220, receivedByCuttingMeters: 190, consumedMeters: 60, remainingMeters: 160, averageConsumptionPerPiece: 2.5, estimatedConsumedPieces: 24, estimatedRemainingPieces: 64, ...over }])[0];
+  it('counts whole pieces, without losing one to rounding', () => {
+    expect([piecesFrom(190, 2.5), piecesFrom(61, 2.5), piecesFrom(7.2, 2.4), piecesFrom(1, 2.5)]).toEqual([76, 24, 3, 0]);
+  });
+  it('uses what Cutting received, not what is still in the store', () => {
+    expect(cuttingPlan(estimate(), 190)).toEqual({ average: 2.5, pieces: 76, usedMeters: 60, leftMeters: 130, piecesLeft: 52 });
+  });
+  it('leaves out what went to stock, and never goes below 0', () => {
+    expect(cuttingPlan(estimate({ remainingMeters: 0 }), 190)).toMatchObject({ leftMeters: 0, piecesLeft: 0 });
+    expect(cuttingPlan(estimate({ consumedMeters: 200 }), 190)).toMatchObject({ leftMeters: 0, piecesLeft: 0 });
+  });
+  it('says nothing without an average', () => {
+    expect(cuttingPlan(estimate({ status: 'RATE_NOT_SET', averageConsumptionPerPiece: null, estimatedConsumedPieces: null }), 190)).toBeNull();
   });
 });

@@ -65,6 +65,7 @@ export const ProductsTable = ({ products, highlightCode, onView, onRestore, rest
                 <ProductImage src={p.imageUrl} code={p.productCode} size="sm" />
                 <div>
                   <p className="text-label text-ink">{p.productCode}</p>
+                  {p.productName && <p className="text-caption font-normal text-ink">{p.productName}</p>}
                   {items && (
                     <p className="text-caption font-normal text-ink-muted">
                       {items.map((i) => t(i)).join(' · ')}

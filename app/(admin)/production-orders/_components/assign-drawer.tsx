@@ -4,7 +4,7 @@ import { UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
-import { Field, Input, Select, describedBy } from '@/components/ui/field';
+import { Field, Input, Select, SuggestInput, describedBy } from '@/components/ui/field';
 import { api, errorMessage, type OutsourceBody } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { LineKey, SendFormErrors, SendFormValues } from '@/lib/cutting';
@@ -342,13 +342,12 @@ export const AssignDrawer = ({
         {outsource ? (
           <>
           <Field id="assign-company" label={t('Company name')} required error={tm(t, companyError)}>
-            <Input
+            <SuggestInput
               id="assign-company"
-              autoComplete="off"
               maxLength={150}
               placeholder={t('e.g. Shree Works')}
               value={company}
-              list="outsource-companies"
+              suggestions={companies}
               disabled={saving || sentTotal > 0}
               invalid={Boolean(companyError)}
               aria-required="true"
@@ -360,11 +359,6 @@ export const AssignDrawer = ({
                 if (submitted) setCompanyError(checkCompany(e.target.value));
               }}
             />
-            <datalist id="outsource-companies">
-              {companies.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
           </Field>
           <OutsourceLines lines={outLines} renewed={Object.fromEntries(Object.entries(renewed).map(([k, v]) => [k, v.length]))} sent={sent} values={outValues} errors={outErrors} disabled={saving} onChange={changeOut} />
           </>

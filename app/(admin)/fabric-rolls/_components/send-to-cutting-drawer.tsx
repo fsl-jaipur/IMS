@@ -40,9 +40,12 @@ export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: Sen
   const items = useMemo(() => data?.fabrics ?? [], [data]);
   /** Each component's bundle: its unit and how much can still be sent. */
   const bundles = useMemo(() => {
-    const map: Partial<Record<Fabric, { unit: Unit; available: number; sent: number }>> = {};
+    const map: Partial<Record<Fabric, { unit: Unit; available: number; sent: number; stock: number; finished: boolean }>> = {};
     for (const b of data?.rawMaterials ?? [])
-      if (items.includes(b.item)) map[b.item] = { unit: bundleUnit(b), available: bundleAvailable(b), sent: bundleSent(b) };
+      if (items.includes(b.item)) {
+        const finished = Boolean(b.cuttingFinishedAt);
+        map[b.item] = { unit: bundleUnit(b), available: finished ? 0 : bundleAvailable(b), sent: bundleSent(b), stock: Number(b.movedToStock ?? 0), finished };
+      }
     return map;
   }, [data, items]);
   const nothingToSend = data !== null && items.every((i) => !bundles[i] || bundles[i]!.available <= 0);
@@ -113,7 +116,9 @@ export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: Sen
                 <fieldset key={item} className="rounded-lg border border-border p-4">
                   <legend className="flex items-center gap-2 px-1 text-heading text-ink">
                     {t(item)}
-                    {b ? (
+                    {b?.finished ? (
+                      <Badge tone="ok">{t('Cutting finished')}</Badge>
+                    ) : b ? (
                       <Badge tone={b.available > 0 ? 'fabric' : 'muted'}>
                         {t('{q} available', { q: formatQuantity(b.available, b.unit) })}
                       </Badge>
@@ -123,6 +128,12 @@ export const SendToCuttingDrawer = ({ open, productCode, onClose, onSaved }: Sen
                   </legend>
                   {!b ? (
                     <p className="text-caption text-ink-muted">{t('Receive this component first.')}</p>
+                  ) : b.finished ? (
+                    <p className="text-caption text-ink-muted">{t('Its leftover went to stock, so no more can be sent to Cutting.')}</p>
+                  ) : b.available <= 0 && b.stock > 0 ? (
+                    <p className="text-caption text-ink-muted">
+                      {t('Nothing left in the store: {sent} sent, {stock} put in stock.', { sent: formatQuantity(b.sent, b.unit), stock: formatQuantity(b.stock, b.unit) })}
+                    </p>
                   ) : b.available <= 0 ? (
                     <p className="text-caption text-ink-muted">
                       {t('All of it is already with Cutting ({q} sent).', { q: formatQuantity(b.sent, b.unit) })}

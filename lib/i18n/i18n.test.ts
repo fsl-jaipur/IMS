@@ -11,6 +11,7 @@ const NEXT_POINTS_FOR_TEST = {
 };
 import { FABRICS, ITEMS, PARTS, ROLE_HELP, ROLE_LABEL, STAGES } from '../constants';
 import { buildAlerts } from '../logic';
+import { SOURCE_LABEL } from '../stock';
 import { HI } from './hi';
 import { translate, tn, type T } from './index';
 import { translateServerMessage } from './server-messages';
@@ -104,6 +105,7 @@ describe('Hindi dictionary', () => {
       ...PARTS.map((p) => p.part),
       ...Object.values(ROLE_LABEL),
       ...Object.values(ROLE_HELP),
+      ...Object.values(SOURCE_LABEL),
       'Raw material',
       'next department',
       ...FABRIC_STATUSES,
@@ -115,7 +117,7 @@ describe('Hindi dictionary', () => {
         .filter((k) => k !== k.toUpperCase()),
       ...FABRICS,
       // Rule messages of the department forms, shown through t().
-      ...['cutting.ts', 'departments.ts', 'corrections.ts', 'finishing.ts', 'product-lists.ts', 'send-sets.ts', 'job-work.ts', 'garment.ts'].flatMap((f) =>
+      ...['cutting.ts', 'departments.ts', 'corrections.ts', 'finishing.ts', 'product-lists.ts', 'send-sets.ts', 'job-work.ts', 'garment.ts', 'stock.ts'].flatMap((f) =>
         [...readFileSync(join(ROOT, 'lib', f), 'utf8').matchAll(/msg\('([^']+)'/g)].map((m) => m[1]),
       ),
       // Texts handed to the shared department forms and lookup tables (translated inside them).
@@ -140,7 +142,7 @@ describe('Hindi dictionary', () => {
 
   it('uses the words people say in the factory, not book Hindi', () => {
     // प्रोडक्ट not उत्पाद, डिपार्टमेंट not विभाग, … (दर्ज़ी = tailor is fine, दर्ज = record is not).
-    const bookWords = /उत्पाद|विभाग|श्रेणी|औसत|अनुमान|सिलाई|कच्च[ाे] माल|मात्रा|रद्द|सौंप|प्राप्त|प्रकार|इतिहास|उपयोगकर्ता|सक्रिय|दर्ज(?!\u093c)/;
+    const bookWords = /उत्पाद|भंडार|क्रय|विभाग|श्रेणी|औसत|अनुमान|सिलाई|कच्च[ाे] माल|मात्रा|रद्द|सौंप|प्राप्त|प्रकार|इतिहास|उपयोगकर्ता|सक्रिय|दर्ज(?!\u093c)/;
     expect(Object.entries(HI).filter(([, hi]) => bookWords.test(hi)).map(([en]) => en)).toEqual([]);
     const server = readFileSync(join(ROOT, 'lib', 'i18n', 'server-messages.ts'), 'utf8');
     expect(server.split('\n').filter((line) => bookWords.test(line))).toEqual([]);
@@ -153,6 +155,14 @@ describe('Hindi dictionary', () => {
   });
 
   it('translates backend messages, including ones with numbers', () => {
+    expect(translateServerMessage('Only 25.00 m of Top are in stock for LC1613.')).toBe('LC1613 का सिर्फ़ 25.00 मी टॉप स्टॉक में है।');
+    for (const m of [
+      'LC1620 has no Dupatta, so it cannot take Dupatta fabric.',
+      'The Top fabric of LC1620 is counted in pieces, but this stock is in meters.',
+      '20.00 m of Top were sent to Cutting and not yet received. Receive them in Cutting first.',
+      'Cutting of the Top fabric is finished and its leftover went to stock. Cancel that stock entry to open it again.',
+    ])
+      expect(translateServerMessage(m)).not.toBe(m);
     expect(translateServerMessage('Wrong email or password.')).toBe('ईमेल या पासवर्ड गलत है।');
     expect(translate('hi', 'Wrong email or password.')).toBe('ईमेल या पासवर्ड गलत है।');
     expect(translateServerMessage('Some unknown text')).toBe('Some unknown text');

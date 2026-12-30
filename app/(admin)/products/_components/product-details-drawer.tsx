@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
+import { Field, Input } from '@/components/ui/field';
 import { ProductImage } from '@/components/ui/product-image';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { useApiData } from '@/hooks/use-api-data';
@@ -22,7 +23,8 @@ import { ComponentsField, SizesField, type ComponentsValue } from './product-fie
 import { CuttingTransfers } from '../../fabric-rolls/_components/cutting-transfers';
 import { SavedWidth } from '../../fabric-rolls/_components/fabric-width';
 import { RawMaterialDeliveries } from '../../fabric-rolls/_components/raw-material-deliveries';
-import { checkKaliPerTop, imageSchema } from './product-form';
+import { GiftList } from '../../stock/_components/gift-list';
+import { MAX_NAME, checkKaliPerTop, imageSchema } from './product-form';
 import { Loader } from '@/components/ui/loader';
 
 interface ProductDetailsDrawerProps {
@@ -34,18 +36,21 @@ interface ProductDetailsDrawerProps {
   canDelete?: boolean;
   /** null when the backend does not have them. */
   categories: GarmentCategory[] | null;
+  categoriesError: string | null;
   onClose: () => void;
   onImageChanged: (productCode: string, imageUrl: string) => void;
-  /** Components or sizes were saved, so the list can show them. */
-  onDetailsChanged?: (productCode: string, items: Item[], sizes: Size[]) => void;
+  /** Name, components or sizes were saved, so the list can show them. */
+  onDetailsChanged?: (productCode: string, saved: { productName: string | null; items: Item[]; sizes: Size[] }) => void;
   onDeleted?: (productCode: string) => void;
 }
 
 interface Draft extends ComponentsValue {
+  productName: string;
   sizes: Size[];
 }
 
 const draftOf = (d: ProductDetail): Draft => ({
+  productName: d.product.productName ?? '',
   // An older backend sends no components: fall back to the items that have parts to cut.
   items: productItems(d.product) ?? ITEMS.filter((i) => d.cuttingParts.some((p) => p.item === i && p.required)),
   hasTopLining: Boolean(d.product.hasTopLining),
@@ -62,6 +67,7 @@ const sameList = (a: string[], b: string[]) => a.length === b.length && a.every(
 /** Only what changed, as PATCH /products/:productCode expects. */
 const changesBetween = (saved: Draft, draft: Draft): ProductChanges => {
   const c: ProductChanges = {};
+  if (saved.productName !== draft.productName.trim()) c.productName = draft.productName.trim() || null;
   const has = (d: Draft, i: Item) => d.items.includes(i);
   if (has(saved, 'Top') !== has(draft, 'Top')) c.hasTop = has(draft, 'Top');
   if (has(saved, 'Bottom') !== has(draft, 'Bottom')) c.hasBottom = has(draft, 'Bottom');
@@ -86,6 +92,7 @@ export const ProductDetailsDrawer = ({
   canEdit,
   canDelete = false,
   categories,
+  categoriesError,
   onClose,
   onImageChanged,
   onDetailsChanged,
@@ -95,6 +102,8 @@ export const ProductDetailsDrawer = ({
     () => (productCode ? api.getProduct(productCode) : Promise.resolve(null)),
     [productCode],
   );
+  // Kept apart: the product still opens without it.
+  const stock = useApiData(() => (open && productCode && canEdit ? api.productStock(productCode) : Promise.resolve(null)), [open, productCode, canEdit]);
   const [uploading, setUploading] = useState(false);
   const t = useT();
 
@@ -171,7 +180,11 @@ export const ProductDetailsDrawer = ({
     try {
       const r = await api.updateProduct(productCode, changes);
       await reload();
-      onDetailsChanged?.(productCode, productItems(r.product) ?? draft.items, r.product.sizes ?? draft.sizes);
+      onDetailsChanged?.(productCode, {
+        productName: draft.productName.trim() || null,
+        items: productItems(r.product) ?? draft.items,
+        sizes: r.product.sizes ?? draft.sizes,
+      });
       toast(() => tNow('Changes saved'));
     } catch (err) {
       setSaveError(err);
@@ -230,7 +243,11 @@ export const ProductDetailsDrawer = ({
       open={open}
       onClose={onClose}
       title={productCode ?? t('Product')}
-      description={data && !loading ? t('Received {date}', { date: formatShortDate(data.product.receivedAt.slice(0, 10)) }) : undefined}
+      description={
+        data && !loading
+          ? [data.product.productName, t('Received {date}', { date: formatShortDate(data.product.receivedAt.slice(0, 10)) })].filter(Boolean).join(' · ')
+          : undefined
+      }
       footer={
         confirmDelete && productCode ? (
           <div role="alertdialog" aria-labelledby="delete-confirm-text" className="flex w-full flex-wrap items-center gap-3">
@@ -312,6 +329,23 @@ export const ProductDetailsDrawer = ({
             )}
           </section>
 
+          {canEdit && draft && (
+            <Field id="edit-name" label={t('Product name')} optional>
+              <Input
+                id="edit-name"
+                value={draft.productName}
+                autoComplete="off"
+                placeholder={t('e.g. Floral Anarkali Set')}
+                maxLength={MAX_NAME}
+                disabled={saving}
+                onChange={(e) => {
+                  setDraft({ ...draft, productName: e.target.value });
+                  setSaveError(null);
+                }}
+              />
+            </Field>
+          )}
+
           <section aria-labelledby="made-of-title">
             <h3 id="made-of-title" className="text-heading text-ink">
               {t('Components and sizes')}
@@ -322,6 +356,7 @@ export const ProductDetailsDrawer = ({
                   idPrefix="edit"
                   value={draft}
                   categories={categories}
+                  categoriesError={categoriesError}
                   disabled={saving}
                   lockedItems={locks.items}
                   lockedLining={locks.lining}
@@ -403,7 +438,15 @@ export const ProductDetailsDrawer = ({
                     return (
                       <TR key={b.item}>
                         <TD>
-                          <p className="text-label">{t(b.item)}</p>
+                          <p className="flex flex-wrap items-center gap-2 text-label">
+                            {t(b.item)}
+                            {b.cuttingFinishedAt && <Badge tone="ok">{t('Cutting finished')}</Badge>}
+                          </p>
+                          {Number(b.movedToStock ?? 0) + Number(b.stockFromCutting ?? 0) > 0 && (
+                            <p className="text-caption font-normal text-ink-muted">
+                              {t('{q} put in stock', { q: formatQuantity(Number(b.movedToStock ?? 0) + Number(b.stockFromCutting ?? 0), unit) })}
+                            </p>
+                          )}
                           {rejected > 0 && (
                             <p className="text-caption font-normal text-danger">
                               {t('{q} rejected', { q: formatQuantity(rejected, unit) })} · {b.rejectionReason}
@@ -420,6 +463,20 @@ export const ProductDetailsDrawer = ({
               </Table>
             )}
           </section>
+
+          {stock.data && (
+            <GiftList
+              title={t('Received from stock')}
+              id="received-stock"
+              gifts={stock.data.received}
+              direction="from"
+              limit={5}
+              onCancelled={() => {
+                void stock.reload();
+                void reload();
+              }}
+            />
+          )}
 
           {/* Who recorded what and when, with corrections: Admin only. */}
           {isAdmin && productCode && (
