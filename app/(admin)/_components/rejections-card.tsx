@@ -6,9 +6,9 @@ import Link from 'next/link';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
-import { stageName } from '@/lib/dashboard';
-import { formatDateTime, formatNumber } from '@/lib/format';
-import { useT } from '@/lib/i18n';
+import { isRawMaterial, stageName } from '@/lib/dashboard';
+import { formatDateTime, formatMeters, formatNumber } from '@/lib/format';
+import { tn, useT } from '@/lib/i18n';
 import { topReasons } from '@/lib/reports';
 import type { Overview } from '@/lib/types';
 import { HEAD, Panel } from './panel';
@@ -20,18 +20,26 @@ export const RejectionsCard = ({ overview }: { overview: Overview }) => {
   const t = useT();
   const { rejectionsByStage, recentRejections, fabric, totals } = overview;
 
+  // The total counts pieces rejected in the departments, so raw material gets its own sentence.
+  const stages = rejectionsByStage.filter((s) => s.pieces > 0 && !isRawMaterial(s.stage));
+  const rawPieces = rejectionsByStage.find((s) => isRawMaterial(s.stage))?.pieces ?? fabric.rejectedPieces ?? 0;
+  const raw = [
+    rawPieces > 0 ? tn(t, rawPieces, '{n} piece', '{n} pieces') : '',
+    fabric.rejectedMeters > 0 ? formatMeters(fabric.rejectedMeters) : '',
+  ].filter(Boolean);
+
   const summary = [
     t('{n} pieces', { n: formatNumber(totals.totalRejected) }) +
-      (rejectionsByStage.some((s) => s.pieces > 0)
-        ? `: ${rejectionsByStage.filter((s) => s.pieces > 0).map((s) => `${stageName(s.stage, t).toLowerCase()} ${formatNumber(s.pieces)}`).join(', ')}`
+      (stages.length > 0
+        ? `: ${stages.map((s) => `${stageName(s.stage, t).toLowerCase()} ${formatNumber(s.pieces)}`).join(', ')}`
         : ''),
-    fabric.rejectedMeters > 0 ? t('Raw material: {m} m.', { m: formatNumber(fabric.rejectedMeters) }) : '',
+    raw.length > 0 ? t('Raw material: {what}', { what: raw.join(', ') }) : '',
   ]
     .filter(Boolean)
     .join('. ');
 
   // Same grouping as Reports, so "stain" and "Stain" are one reason on both screens.
-  const reasons = topReasons(recentRejections.filter((r) => r.pieces), Infinity);
+  const reasons = topReasons(recentRejections.filter((r) => r.pieces && !isRawMaterial(r.stage)), Infinity);
   const maxReason = Math.max(1, ...reasons.map((r) => r.pieces));
 
   return (
@@ -39,19 +47,21 @@ export const RejectionsCard = ({ overview }: { overview: Overview }) => {
       {recentRejections.length === 0 ? (
         <EmptyState icon={<CircleCheck size={20} strokeWidth={1.8} />} title={t('No rejections recorded.')} message={t('Rejected pieces and their reasons appear here.')} />
       ) : (
-        <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <div className="border-b border-border px-4 py-4 sm:px-6 lg:border-b-0 lg:border-r">
-            <p className="mb-3 text-caption text-ink">{t('Pieces by reason')}</p>
-            <ul className="flex flex-col gap-2">
-              {reasons.map(({ reason, pieces: n }) => (
-                <li key={reason} className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)_2rem] items-center gap-3 text-caption">
-                  <span className="truncate font-normal text-ink">{reason}</span>
-                  <ProgressBar size="sm" tone="danger" value={n} max={maxReason} label={t('{reason}: {n} pieces', { reason, n })} />
-                  <span className="tabular font-semibold text-ink">{formatNumber(n)}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
+        <div className={cn('grid', reasons.length > 0 && 'lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]')}>
+          {reasons.length > 0 && (
+            <div className="border-b border-border px-4 py-4 sm:px-6 lg:border-b-0 lg:border-r">
+              <p className="mb-3 text-caption text-ink">{t('Pieces by reason')}</p>
+              <ul className="flex flex-col gap-2">
+                {reasons.map(({ reason, pieces: n }) => (
+                  <li key={reason} className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)_2rem] items-center gap-3 text-caption">
+                    <span className="truncate font-normal text-ink">{reason}</span>
+                    <ProgressBar size="sm" tone="danger" value={n} max={maxReason} label={t('{reason}: {n} pieces', { reason, n })} />
+                    <span className="tabular font-semibold text-ink">{formatNumber(n)}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="min-w-0 overflow-x-auto">
             <Table label={t('Latest rejections')}>
               <THead>

@@ -9,7 +9,7 @@ import { StackedBar } from '@/components/ui/stacked-bar';
 import { FLOW_COLORS } from '@/lib/chart-colors';
 import { TBody, TD, TH, THead, TR, Table } from '@/components/ui/table';
 import { cn } from '@/lib/cn';
-import { describeSplit, splitStyle, transitByProduct } from '@/lib/dashboard';
+import { describeSplit, splitStyles } from '@/lib/dashboard';
 import { formatDateTime, formatNumber, formatShortDate } from '@/lib/format';
 import { useT } from '@/lib/i18n';
 import type { Overview } from '@/lib/types';
@@ -25,7 +25,7 @@ interface StylesTableProps {
 export const StylesTable = ({ overview, selectedCode, onSelect }: StylesTableProps) => {
   const t = useT();
   const products = overview.products;
-  const transit = transitByProduct(overview);
+  const splits = splitStyles(overview);
   const sum = (f: (p: (typeof products)[number]) => number) => products.reduce((s, p) => s + f(p), 0);
   const inProd = (p: (typeof products)[number]) => p.inStitching + p.inJobWork + p.inFinishing;
 
@@ -56,7 +56,7 @@ export const StylesTable = ({ overview, selectedCode, onSelect }: StylesTablePro
             </THead>
             <TBody>
               {products.map((p) => {
-                const split = splitStyle(p, transit.get(p.productCode) ?? 0);
+                const split = splits.get(p.productCode)!;
                 const selected = selectedCode === p.productCode;
                 const partial = p.items && p.items.length > 0 && p.items.length < 3;
                 const highReject = p.cut > 0 && p.rejected / p.cut >= 0.1;

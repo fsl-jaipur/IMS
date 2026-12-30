@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildAttention, describeSplit, splitStyle } from './dashboard';
+import { buildAttention, describeSplit, isRawMaterial, splitStyle, splitStyles } from './dashboard';
 import { tEn } from './i18n';
 import type { Overview, ProductProgress, StageCode } from './types';
 
@@ -49,6 +49,34 @@ describe('splitStyle and describeSplit', () => {
   });
   it('never goes below zero when rejections push the sum over the cut', () => {
     expect(splitStyle(product({ cut: 10, packedReady: 12 }), 0).waiting).toBe(0);
+  });
+});
+
+describe('splitStyles', () => {
+  const rejection = (stage: string, pieces: number | null, productCode = 'DEMO-001') =>
+    ({ productCode, stage, item: 'Top', size: 'M', pieces, meters: null, reason: 'Stain', worker: null, by: 'a', at: '' }) as Overview['recentRejections'][number];
+  // 57 cut, 20 in Stitching, 2 rejected after Cutting: 35 wait in Cutting. The other 9 never counted as cut.
+  const o = overview({
+    byStage: [stage('CUTTING', { inDepartment: 231 })],
+    products: [product({ productCode: 'DEMO-001', cut: 57, inStitching: 20, rejected: 9 }), product({ productCode: 'KT-1002', cut: 196 })],
+    recentRejections: [rejection('Stitching', 1), rejection('JOB_WORK', 1), rejection('Cutting', 7), rejection('Raw material', 2), rejection('Raw material', null)],
+  });
+
+  it('takes off pieces rejected after Cutting, and only those', () => {
+    expect([...splitStyles(o).values()].map((s) => s.waiting)).toEqual([35, 196]);
+  });
+  it('gives the same numbers in Needs attention, adding up to its total', () => {
+    const [a] = buildAttention(o, tEn);
+    expect([a.count, a.detail]).toEqual([231, 'KT-1002 has 196, DEMO-001 has 35']);
+  });
+  it("uses the backend's own number when there is one", () => {
+    const sent = { ...o, products: [{ ...o.products[0], inCutting: 30 }, o.products[1]] };
+    expect(splitStyles(sent).get('DEMO-001')?.waiting).toBe(30);
+    const one = { ...o, products: [o.products[0]], byStage: [stage('CUTTING', { inDepartment: 34 })] };
+    expect(splitStyles(one).get('DEMO-001')?.waiting).toBe(34);
+  });
+  it('knows raw material by code or by name', () => {
+    expect(['Raw material', 'RAW_MATERIAL', 'Cutting'].map(isRawMaterial)).toEqual([true, true, false]);
   });
 });
 

@@ -730,7 +730,7 @@ export const HI: Record<string, string> = {
   "pieces here": "पीस यहाँ",
   "Style": "स्टाइल",
   "All styles": "सभी स्टाइल",
-  "Raw material: {m} m.": "रॉ मटेरियल: {m} मी।",
+  "Raw material: {what}": "रॉ मटेरियल: {what}",
   "No rejections recorded.": "कोई रिजेक्शन एंट्री नहीं है।",
   "Pieces by reason": "कारण के अनुसार पीस",
   "{reason}: {n} pieces": "{reason}: {n} पीस",

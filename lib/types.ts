@@ -461,6 +461,8 @@ export interface ProductProgress {
   imageUrl: string | null;
   receivedAt: string;
   cut: number;
+  /** Cut pieces still in Cutting, not sent. Missing until the backend sends it; then worked out in lib/dashboard.ts. */
+  inCutting?: number;
   inStitching: number;
   inJobWork: number;
   inFinishing: number;
@@ -493,7 +495,7 @@ export interface Overview {
   recentRejections: Rejection[];
   inTransit: InTransit[];
   products: ProductProgress[];
-  fabric: { receivedMeters: number; rejectedMeters: number; usedMeters: number; remainingMeters: number; bundles: number };
+  fabric: { receivedMeters: number; rejectedMeters: number; rejectedPieces?: number; usedMeters: number; remainingMeters: number; bundles: number };
   bundles: OverviewBundle[];
 }
 

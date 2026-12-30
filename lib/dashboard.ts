@@ -20,8 +20,40 @@ export const transitByProduct = (o: Pick<Overview, 'inTransit'>): Map<string, nu
   return m;
 };
 
-export const splitStyle = (p: ProductProgress, onTheWay: number): StyleSplit => {
-  const moved = p.inStitching + p.inJobWork + p.inFinishing + onTheWay + p.packedReady;
+/** The backend names a rejection's stage by code (JOB_WORK) or by name (Job Work). */
+const stageKey = (stage: string) => stage.trim().toUpperCase().replace(/\s+/g, '_');
+
+/** Raw material rejections are counted apart: they are not pieces made here. */
+export const isRawMaterial = (stage: string): boolean => stageKey(stage) === 'RAW_MATERIAL';
+
+const AFTER_CUTTING: string[] = ['STITCHING', 'JOB_WORK', 'FINISHING'] satisfies StageCode[];
+
+/** Pieces rejected in Stitching, Job Work or Finishing, per product: they left Cutting and are in no department. */
+export const rejectedAfterCutting = (o: Pick<Overview, 'recentRejections'>): Map<string, number> => {
+  const m = new Map<string, number>();
+  for (const r of o.recentRejections) {
+    if (AFTER_CUTTING.includes(stageKey(r.stage))) m.set(r.productCode, (m.get(r.productCode) ?? 0) + (r.pieces ?? 0));
+  }
+  return m;
+};
+
+/** Where every product's pieces are. The pieces waiting in Cutting are the backend's own number when it sends one. */
+export const splitStyles = (o: Overview): Map<string, StyleSplit> => {
+  const transit = transitByProduct(o);
+  const rejected = rejectedAfterCutting(o);
+  const cutting = stageOf(o, 'CUTTING')?.inDepartment;
+  return new Map(
+    o.products.map((p) => {
+      const split = splitStyle(p, transit.get(p.productCode) ?? 0, rejected.get(p.productCode) ?? 0);
+      // With a single product the department's total is that product's number.
+      const exact = p.inCutting ?? (o.products.length === 1 ? cutting : undefined);
+      return [p.productCode, exact === undefined ? split : { ...split, waiting: exact }];
+    }),
+  );
+};
+
+export const splitStyle = (p: ProductProgress, onTheWay: number, rejectedAfter = 0): StyleSplit => {
+  const moved = p.inStitching + p.inJobWork + p.inFinishing + onTheWay + p.packedReady + rejectedAfter;
   return {
     waiting: Math.max(0, p.cut - moved),
     stitching: p.inStitching,
@@ -68,10 +100,9 @@ export interface Attention {
 /** What the factory should look at, biggest first. Every item carries the number it is about. */
 export const buildAttention = (o: Overview, t: T): Attention[] => {
   const out: Attention[] = [];
-  const transit = transitByProduct(o);
 
-  const waiting = o.products
-    .map((p) => ({ code: p.productCode, n: splitStyle(p, transit.get(p.productCode) ?? 0).waiting }))
+  const waiting = [...splitStyles(o)]
+    .map(([code, s]) => ({ code, n: s.waiting }))
     .filter((x) => x.n > 0)
     .sort((a, b) => b.n - a.n);
   const waitingTotal = stageOf(o, 'CUTTING')?.inDepartment ?? waiting.reduce((s, x) => s + x.n, 0);
