@@ -19,7 +19,7 @@ export const LanguageToggle = () => {
   return (
     <div role="group" aria-label={t('Language')} className="flex items-center gap-2">
       <Languages aria-hidden size={16} strokeWidth={1.8} className="hidden text-ink-muted sm:block" />
-      <div className="flex rounded-md border border-border bg-surface-50 p-0.5">
+      <div className="flex gap-1 rounded-md border border-border bg-surface-50 p-0.5">
         {OPTIONS.map((o) => {
           const active = lang === o.lang;
           return (

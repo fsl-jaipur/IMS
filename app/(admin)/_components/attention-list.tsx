@@ -43,7 +43,7 @@ export const AttentionList = ({ items, selectedCode, onSelect }: AttentionListPr
                     type="button"
                     onClick={() => onSelect(selectedCode === code ? null : code)}
                     aria-pressed={selectedCode === code}
-                    className={cn('block w-full px-4 py-3.5 text-left transition-colors hover:bg-surface-50 sm:px-6', selectedCode === code && 'bg-fabric-50')}
+                    className={cn('block w-full px-4 py-3.5 text-left transition-colors sm:px-6', selectedCode === code ? 'bg-fabric-50' : 'hover:bg-surface-50')}
                   >
                     {body}
                   </button>

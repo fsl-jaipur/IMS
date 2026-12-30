@@ -1,11 +1,11 @@
 'use client';
 
-import { Lock } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, Select, describedBy } from '@/components/ui/field';
+import { Segmented } from '@/components/ui/segmented';
 import { useApiData } from '@/hooks/use-api-data';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -52,40 +52,16 @@ const UNITS: { unit: Unit; label: string }[] = [
 /** Meters / Pieces as two radio buttons. Locked once the bundle has had a delivery. */
 const UnitPicker = ({ item, value, locked, onChange }: { item: Fabric; value: Unit; locked: boolean; onChange: (u: Unit) => void }) => {
   const t = useT();
-  const name = `receive-${fabricKey(item)}-unit`;
   return (
-    <fieldset>
-      <legend className="mb-1.5 text-label text-ink">{t('Counted in')}</legend>
-      <div className="inline-flex rounded-md border border-border-strong p-0.5">
-        {UNITS.map((u) => {
-          const checked = value === u.unit;
-          return (
-            <label
-              key={u.unit}
-              className={cn(
-                'relative inline-flex h-8 items-center gap-1.5 rounded-sm px-3 text-label',
-                checked ? 'bg-brand text-white' : 'text-ink',
-                locked ? (checked ? 'cursor-default' : 'cursor-not-allowed text-ink-muted') : 'cursor-pointer hover:bg-surface-100',
-                checked && !locked && 'hover:bg-brand',
-              )}
-            >
-              <input
-                type="radio"
-                name={name}
-                id={`${name}-${u.unit}`}
-                className="sr-only"
-                checked={checked}
-                disabled={locked && !checked}
-                onChange={() => onChange(u.unit)}
-              />
-              {locked && checked && <Lock aria-hidden size={12} strokeWidth={2} />}
-              {t(u.label)}
-            </label>
-          );
-        })}
-      </div>
-      {locked && <p className="mt-1 text-caption font-normal text-ink-muted">{t('Set by the first delivery of this bundle.')}</p>}
-    </fieldset>
+    <Segmented
+      name={`receive-${fabricKey(item)}-unit`}
+      legend={t('Counted in')}
+      options={UNITS.map((u) => ({ value: u.unit, label: t(u.label) }))}
+      value={value}
+      locked={locked}
+      hint={locked ? t('Set by the first delivery of this bundle.') : undefined}
+      onChange={onChange}
+    />
   );
 };
 

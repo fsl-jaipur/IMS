@@ -169,6 +169,7 @@ Write what people say in the factory, in Hindi letters. Do not use book Hindi. T
 - `lib/auth-store.ts` – the login token and user, saved in `localStorage`. An expired token sends you back to `/login` and returns you to the same page afterwards.
 - `hooks/use-api-data.ts` – loads data for a screen, with loading and error states.
 - `hooks/use-live-updates.ts` – listens to `/dashboard/stream` and reloads the dashboard after each saved entry.
+- `components/ui/segmented.tsx` – two or three choices side by side (Meters / Pieces). Use it for every such choice, never a copy. In any button, the chosen look and the hover look go in separate branches (`chosen ? … : '… hover:…'`), or the hover colour hides the white text.
 
 ## Folder map
 

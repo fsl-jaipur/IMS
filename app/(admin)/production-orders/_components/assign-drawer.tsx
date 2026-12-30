@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Drawer } from '@/components/ui/drawer';
 import { Field, Input, Select, SuggestInput, describedBy } from '@/components/ui/field';
+import { Segmented } from '@/components/ui/segmented';
 import { api, errorMessage, type OutsourceBody } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { LineKey, SendFormErrors, SendFormValues } from '@/lib/cutting';
@@ -256,38 +257,25 @@ export const AssignDrawer = ({
     >
       <form id="assign-form" noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
         {canOutsource && (
-          <fieldset>
-            <legend className="mb-1.5 text-label text-ink">{t('Where is the work done?')}</legend>
-            <div className="inline-flex rounded-md border border-border-strong p-0.5">
-              {(['IN_HOUSE', 'OUTSOURCE'] as const).map((w) => (
-                <label
-                  key={w}
-                  className={cn(
-                    'inline-flex h-8 cursor-pointer items-center rounded-sm px-3 text-label',
-                    workType === w ? 'bg-brand text-white' : 'text-ink hover:bg-surface-100',
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name="assign-work-type"
-                    className="sr-only"
-                    checked={workType === w}
-                    disabled={saving || sentTotal > 0}
-                    onChange={() => {
-                      setWorkType(w);
-                      // Each option has its own field (worker / company): empty the one that is no longer shown.
-                      if (w === 'OUTSOURCE') change({ ...values, employeeId: '' });
-                      else setCompany('');
-                      setCompanyError(undefined);
-                      setFormError(null);
-                      requestKey.current = newRequestKey();
-                    }}
-                  />
-                  {w === 'IN_HOUSE' ? t('In-House') : t('Outsource')}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <Segmented
+            name="assign-work-type"
+            legend={t('Where is the work done?')}
+            options={[
+              { value: 'IN_HOUSE', label: t('In-House') },
+              { value: 'OUTSOURCE', label: t('Outsource') },
+            ]}
+            value={workType}
+            disabled={saving || sentTotal > 0}
+            onChange={(w) => {
+              setWorkType(w);
+              // Each option has its own field (worker / company): empty the one that is no longer shown.
+              if (w === 'OUTSOURCE') change({ ...values, employeeId: '' });
+              else setCompany('');
+              setCompanyError(undefined);
+              setFormError(null);
+              requestKey.current = newRequestKey();
+            }}
+          />
         )}
 
         {jobTypes && (

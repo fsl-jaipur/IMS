@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Field, Input, Select, describedBy } from '@/components/ui/field';
+import { Segmented } from '@/components/ui/segmented';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { STAGE_NAME } from '@/lib/constants';
@@ -89,23 +90,16 @@ export const MoveDrawer = ({ open, productCode, path, targets, suggested, finish
             </Select>
           </Field>
           {both && (
-            <fieldset>
-              <legend className="mb-1.5 text-label text-ink">{t('Which pieces?')}</legend>
-              <div className="inline-flex flex-wrap rounded-md border border-border-strong p-0.5">
-                {([true, false] as const).map((done) => (
-                  <label
-                    key={String(done)}
-                    className={cn(
-                      'inline-flex min-h-8 cursor-pointer items-center rounded-sm px-3 text-label',
-                      workDone === done ? 'bg-brand text-white' : 'text-ink hover:bg-surface-100',
-                    )}
-                  >
-                    <input type="radio" name="move-pieces" className="sr-only" checked={workDone === done} onChange={() => setWorkDone(done)} />
-                    {t(done ? 'Finished here ({n})' : 'Not worked on here ({n})', { n: formatNumber(sum(done ? finished : untouched)) })}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
+            <Segmented
+              name="move-pieces"
+              legend={t('Which pieces?')}
+              options={[
+                { value: 'done', label: t('Finished here ({n})', { n: formatNumber(sum(finished)) }) },
+                { value: 'untouched', label: t('Not worked on here ({n})', { n: formatNumber(sum(untouched)) }) },
+              ]}
+              value={workDone ? 'done' : 'untouched'}
+              onChange={(v) => setWorkDone(v === 'done')}
+            />
           )}
           {!workDone && <p className="text-caption text-ink-muted">{t('These pieces go on without work here. Pieces with a worker or company cannot be sent.')}</p>}
           <Field id="move-reason" label={t('Reason')} optional>

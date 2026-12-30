@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Segmented } from '@/components/ui/segmented';
 import { api, errorMessage } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { fabricKey } from '@/lib/fabric';
@@ -20,25 +21,15 @@ interface WidthPickerProps {
 export const WidthPicker = ({ name, value, disabled, onChange }: WidthPickerProps) => {
   const t = useT();
   return (
-    <fieldset>
-      <legend className="mb-1.5 text-label text-ink">{t('Fabric width')}</legend>
-      <div className="inline-flex rounded-md border border-border-strong p-0.5">
-        {WIDTHS.map((w) => (
-          <label
-            key={w}
-            className={cn(
-              'relative inline-flex h-8 cursor-pointer items-center rounded-sm px-3 text-label focus-within:ring-2 focus-within:ring-brand',
-              value === w ? 'bg-brand text-white' : 'text-ink hover:bg-surface-100',
-              disabled && 'cursor-not-allowed opacity-60',
-            )}
-          >
-            <input type="radio" name={name} id={`${name}-${w}`} className="sr-only" checked={value === w} disabled={disabled} onChange={() => onChange(w)} />
-            {t(WIDTH_LABEL[w])}
-          </label>
-        ))}
-      </div>
-      <p className="mt-1 text-caption font-normal text-ink-muted">{t('Cutting uses it to estimate how many pieces the fabric makes.')}</p>
-    </fieldset>
+    <Segmented
+      name={name}
+      legend={t('Fabric width')}
+      options={WIDTHS.map((w) => ({ value: w, label: t(WIDTH_LABEL[w]) }))}
+      value={value}
+      disabled={disabled}
+      hint={t('Cutting uses it to estimate how many pieces the fabric makes.')}
+      onChange={onChange}
+    />
   );
 };
 
